@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-11-30T14:59:11Z",
+  "updated_at": "2026-12-01T22:21:50Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
   "total_items": 92759,
-  "total_missing": 82996,
-  "total_candidates": 5871,
-  "total_linked": 3892,
+  "total_missing": 82991,
+  "total_candidates": 5875,
+  "total_linked": 3893,
   "countries": {
     "KW": {
       "name_en": "Kuwait",
@@ -33,9 +33,9 @@
       "name_ar": "قطر",
       "file": "qa.json",
       "counts": {
-        "total": 2115,
+        "total": 2116,
         "missing": 1698,
-        "candidates": 198,
+        "candidates": 199,
         "linked": 219,
         "filtered_non_physical": 952
       },
@@ -55,17 +55,17 @@
       "name_ar": "الإمارات العربية المتحدة",
       "file": "ae.json",
       "counts": {
-        "total": 4483,
-        "missing": 2498,
-        "candidates": 763,
+        "total": 4480,
+        "missing": 2497,
+        "candidates": 761,
         "linked": 1222,
-        "filtered_non_physical": 197
+        "filtered_non_physical": 198
       },
       "reverse_counts": {
         "total_tagged": 1525,
         "missing_backlink": 970,
-        "missing_backlink_high": 519,
-        "missing_backlink_medium": 321,
+        "missing_backlink_high": 520,
+        "missing_backlink_medium": 320,
         "missing_backlink_low": 130,
         "broken_osm_tag": 44,
         "conflict": 210,
@@ -78,8 +78,8 @@
       "file": "om.json",
       "counts": {
         "total": 2801,
-        "missing": 1668,
-        "candidates": 389,
+        "missing": 1669,
+        "candidates": 388,
         "linked": 744,
         "filtered_non_physical": 628
       },
@@ -99,11 +99,11 @@
       "name_ar": "المملكة العربية السعودية",
       "file": "sa.json",
       "counts": {
-        "total": 82411,
-        "missing": 76632,
-        "candidates": 4384,
-        "linked": 1395,
-        "filtered_non_physical": 4273
+        "total": 82412,
+        "missing": 76627,
+        "candidates": 4389,
+        "linked": 1396,
+        "filtered_non_physical": 4274
       },
       "reverse_counts": {
         "total_tagged": 3390,
@@ -121,11 +121,11 @@
       "name_ar": "البحرين",
       "file": "bh.json",
       "counts": {
-        "total": 544,
+        "total": 545,
         "missing": 277,
-        "candidates": 72,
+        "candidates": 73,
         "linked": 195,
-        "filtered_non_physical": 69
+        "filtered_non_physical": 68
       },
       "reverse_counts": {
         "total_tagged": 225,
@@ -139,12 +139,12 @@
       }
     }
   },
-  "total_filtered_non_physical": 6325,
+  "total_filtered_non_physical": 6326,
   "reverse_totals": {
     "total_tagged": 6498,
     "missing_backlink": 3388,
-    "missing_backlink_high": 1052,
-    "missing_backlink_medium": 1563,
+    "missing_backlink_high": 1053,
+    "missing_backlink_medium": 1562,
     "missing_backlink_low": 773,
     "broken_osm_tag": 117,
     "conflict": 1238,
