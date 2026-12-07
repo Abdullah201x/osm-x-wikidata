@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-12-06T12:58:07Z",
+  "updated_at": "2026-12-07T14:48:39Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
-  "total_items": 93094,
-  "total_missing": 83304,
-  "total_candidates": 5894,
-  "total_linked": 3896,
+  "total_items": 92896,
+  "total_missing": 83106,
+  "total_candidates": 5895,
+  "total_linked": 3895,
   "countries": {
     "KW": {
       "name_en": "Kuwait",
@@ -55,11 +55,11 @@
       "name_ar": "الإمارات العربية المتحدة",
       "file": "ae.json",
       "counts": {
-        "total": 4480,
-        "missing": 2496,
+        "total": 4481,
+        "missing": 2497,
         "candidates": 762,
         "linked": 1222,
-        "filtered_non_physical": 198
+        "filtered_non_physical": 197
       },
       "reverse_counts": {
         "total_tagged": 1525,
@@ -99,10 +99,10 @@
       "name_ar": "المملكة العربية السعودية",
       "file": "sa.json",
       "counts": {
-        "total": 82746,
-        "missing": 76945,
-        "candidates": 4405,
-        "linked": 1396,
+        "total": 82548,
+        "missing": 76747,
+        "candidates": 4406,
+        "linked": 1395,
         "filtered_non_physical": 4273
       },
       "reverse_counts": {
@@ -121,11 +121,11 @@
       "name_ar": "البحرين",
       "file": "bh.json",
       "counts": {
-        "total": 546,
-        "missing": 275,
+        "total": 545,
+        "missing": 274,
         "candidates": 75,
         "linked": 196,
-        "filtered_non_physical": 67
+        "filtered_non_physical": 68
       },
       "reverse_counts": {
         "total_tagged": 226,
