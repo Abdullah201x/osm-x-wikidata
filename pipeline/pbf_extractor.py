@@ -11,6 +11,7 @@ import os
 import time
 import json
 import sqlite3
+import subprocess
 from typing import List, Optional, Tuple
 import osmium
 
@@ -39,6 +40,29 @@ def assert_not_history_file(pbf_path: str) -> None:
             raise ValueError(f"{pbf_path} is a history file; use an .osm.pbf")
     finally:
         reader.close()
+
+
+def find_rust_extractor() -> Optional[str]:
+    """Path to the compiled pbf_extractor_rs binary, or None (set PBF_EXTRACTOR_USE_PY=1 to force Python)."""
+    if os.environ.get("PBF_EXTRACTOR_USE_PY") == "1":
+        return None
+    override = os.environ.get("PBF_EXTRACTOR_RS_BIN")
+    if override:
+        return override if os.path.isfile(override) else None
+    exe = "pbf_extractor_rs.exe" if os.name == "nt" else "pbf_extractor_rs"
+    path = os.path.join(BASE_DIR, "rust", "pbf_extractor_rs", "target", "release", exe)
+    return path if os.path.isfile(path) else None
+
+
+def run_rust_extractor(exe: str, pbf_path: str) -> dict:
+    """Scan the PBF into OSM_CACHE_DB with the Rust binary; returns its JSON summary."""
+    proc = subprocess.run(
+        [exe, "--pbf", pbf_path, "--db", OSM_CACHE_DB],
+        capture_output=True, text=True, encoding="utf-8",
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"pbf_extractor_rs failed (exit {proc.returncode}): {proc.stderr.strip()}")
+    return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
 def init_osm_db():
@@ -341,13 +365,18 @@ def extract_pbf_to_cache(pbf_path: Optional[str] = None, force_reparse: bool = F
 
     # KeyFilter runs in C++ before the Python callbacks. The node-location handler runs
     # before filters, so untagged nodes are skipped yet way centroids still resolve.
-    handler = GCCPbfHandler()
-    handler.apply_file(
-        pbf_path,
-        locations=True,
-        filters=[osmium.filter.KeyFilter(*FILTER_KEYS)],
-    )
-    handler.close()
+    rust_exe = find_rust_extractor()
+    if rust_exe:
+        summary = run_rust_extractor(rust_exe, pbf_path)
+        print(f"  [OSM Parser] Rust scan: {summary.get('total_s', 0):.1f}s")
+    else:
+        handler = GCCPbfHandler()
+        handler.apply_file(
+            pbf_path,
+            locations=True,
+            filters=[osmium.filter.KeyFilter(*FILTER_KEYS)],
+        )
+        handler.close()
 
     # Step 2: Compute approximate centroids for relations from linked/candidate members
     conn = sqlite3.connect(OSM_CACHE_DB)

@@ -247,3 +247,19 @@ def test_extract_pbf_file_not_found(tmp_path, monkeypatch):
     monkeypatch.setattr(pbf_extractor, "OSM_CACHE_DB", test_db)
     with pytest.raises(FileNotFoundError):
         extract_pbf_to_cache(pbf_path="/nonexistent/path/gcc.osm.pbf")
+
+
+def test_find_rust_extractor_env_controls(tmp_path, monkeypatch):
+    """PBF_EXTRACTOR_USE_PY forces Python; PBF_EXTRACTOR_RS_BIN overrides discovery."""
+    fake = tmp_path / "pbf_extractor_rs.exe"
+    fake.write_text("")
+    monkeypatch.setenv("PBF_EXTRACTOR_RS_BIN", str(fake))
+    monkeypatch.delenv("PBF_EXTRACTOR_USE_PY", raising=False)
+    assert pbf_extractor.find_rust_extractor() == str(fake)
+
+    monkeypatch.setenv("PBF_EXTRACTOR_RS_BIN", str(tmp_path / "missing"))
+    assert pbf_extractor.find_rust_extractor() is None
+
+    monkeypatch.setenv("PBF_EXTRACTOR_RS_BIN", str(fake))
+    monkeypatch.setenv("PBF_EXTRACTOR_USE_PY", "1")
+    assert pbf_extractor.find_rust_extractor() is None

@@ -1,0 +1,16 @@
+[package]
+name = "pbf_extractor_rs"
+version = "0.1.0"
+edition = "2021"
+description = "Multi-threaded OSM PBF scanner that fills pipeline/osm_cache.db (drop-in for pipeline/pbf_extractor.py)"
+
+[dependencies]
+ahash = "0.8"
+clap = { version = "4.5", features = ["derive"] }
+osmpbf = "0.3"
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

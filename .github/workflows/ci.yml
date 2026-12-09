@@ -39,6 +39,16 @@ jobs:
         run: |
           python -m pytest
 
+  rust-extractor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Build pbf_extractor_rs
+        run: cargo build --release --locked --manifest-path rust/pbf_extractor_rs/Cargo.toml
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 5
