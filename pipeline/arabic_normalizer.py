@@ -5,6 +5,7 @@ Specialized for GCC geographic names, POIs, mosques, and settlements.
 
 import re
 import unicodedata
+from functools import lru_cache
 
 # Tashkeel / Harakat regex
 RE_TASHKEEL = re.compile(r'[\u064B-\u065F\u0670]')
@@ -15,6 +16,7 @@ RE_PUNCT = re.compile(r'[^\w\s\u0600-\u06FF]', re.UNICODE)
 # Multiple whitespace
 RE_MULTI_SPACE = re.compile(r'\s+')
 
+@lru_cache(maxsize=1 << 19)
 def normalize_arabic(text: str, strip_al: bool = False) -> str:
     """
     Normalizes Arabic text:
@@ -83,6 +85,7 @@ GENERIC_NOISE_WORDS = {
 # Words are compared after normalization (ة -> ه, ى -> ي, 'ال' stripped, ...), so normalize the set too
 GENERIC_NOISE_WORDS = {normalize_arabic(w, strip_al=True) for w in GENERIC_NOISE_WORDS}
 
+@lru_cache(maxsize=1 << 19)
 def strip_generic_noise(text: str) -> str:
     """
     Removes generic noise words (e.g. 'فرع', 'محل', 'branch', 'store')
