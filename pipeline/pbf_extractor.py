@@ -62,7 +62,10 @@ def run_rust_extractor(exe: str, pbf_path: str) -> dict:
     )
     if proc.returncode != 0:
         raise RuntimeError(f"pbf_extractor_rs failed (exit {proc.returncode}): {proc.stderr.strip()}")
-    return json.loads(proc.stdout.strip().splitlines()[-1])
+    try:
+        return json.loads(proc.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError) as exc:
+        raise RuntimeError(f"pbf_extractor_rs printed no valid JSON summary: {proc.stdout!r}") from exc
 
 
 def init_osm_db():
@@ -365,11 +368,17 @@ def extract_pbf_to_cache(pbf_path: Optional[str] = None, force_reparse: bool = F
 
     # KeyFilter runs in C++ before the Python callbacks. The node-location handler runs
     # before filters, so untagged nodes are skipped yet way centroids still resolve.
+    scanned = False
     rust_exe = find_rust_extractor()
     if rust_exe:
-        summary = run_rust_extractor(rust_exe, pbf_path)
-        print(f"  [OSM Parser] Rust scan: {summary.get('total_s', 0):.1f}s")
-    else:
+        try:
+            summary = run_rust_extractor(rust_exe, pbf_path)
+            print(f"  [OSM Parser] Rust scan: {summary.get('total_s', 0):.1f}s")
+            scanned = True
+        except (RuntimeError, OSError) as exc:
+            # The Rust run is one transaction, so tables are still empty; redo with pyosmium.
+            print(f"  [OSM Parser] WARNING: Rust extractor failed ({exc}); falling back to pyosmium.")
+    if not scanned:
         handler = GCCPbfHandler()
         handler.apply_file(
             pbf_path,

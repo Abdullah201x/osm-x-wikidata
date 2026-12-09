@@ -35,6 +35,11 @@ def run(label: str, pbf: str, use_py: bool, db: str) -> float:
 def main() -> int:
     from pipeline.config import find_pbf
     pbf = sys.argv[1] if len(sys.argv) > 1 else find_pbf()
+    from pipeline.pbf_extractor import find_rust_extractor
+    os.environ["PBF_EXTRACTOR_USE_PY"] = "0"
+    if not find_rust_extractor():
+        print("Rust binary not found: build it first (cargo build --release) or set PBF_EXTRACTOR_RS_BIN.")
+        return 2
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         py_db, rs_db = os.path.join(tmp, "py.db"), os.path.join(tmp, "rs.db")
         t_py = run("python", pbf, True, py_db)

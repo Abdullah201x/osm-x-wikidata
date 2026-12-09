@@ -353,6 +353,45 @@ fn run(cli: &Cli) -> Result<String, String> {
     ))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tags_json_matches_python_json_dumps() {
+        let tags: Tags = vec![("name", "a"), ("x", "q\"\\\n\t\u{1}"), ("name", "dup2")];
+        // json.dumps({'name': 'a', 'x': 'q"\\\n\t\x01', 'name': 'dup2'}, ensure_ascii=False)
+        assert_eq!(tags_json(&tags), "{\"name\": \"dup2\", \"x\": \"q\\\"\\\\\\n\\t\\u0001\"}");
+        assert_eq!(tags_json(&Vec::new()), "{}");
+    }
+
+    #[test]
+    fn r6_matches_python_round() {
+        assert_eq!(r6(24.1234565), 24.123456);
+        assert_eq!(r6(46.0000005), 46.0);
+        assert_eq!(r6(24.7136), 24.7136);
+    }
+
+    #[test]
+    fn main_tag_uses_first_target_key_in_order() {
+        let tags: Tags = vec![("shop", "mall"), ("amenity", "cafe")];
+        assert_eq!(main_tag(&tags), ("amenity", "cafe".to_string()));
+        assert_eq!(main_tag(&vec![("name", "x")]), ("", String::new()));
+    }
+
+    #[test]
+    fn make_row_linked_candidate_or_dropped() {
+        let linked: Tags = vec![("wikidata", " Q1 "), ("name", "n")];
+        assert_eq!(make_row(b'n', 1, &linked, 24.0, 46.0).unwrap().linked.unwrap().0, "Q1");
+        let cand: Tags = vec![("amenity", "cafe"), ("name:ar", "ar")];
+        assert!(make_row(b'n', 2, &cand, 24.0, 46.0).unwrap().linked.is_none());
+        let unnamed: Tags = vec![("amenity", "cafe")];
+        assert!(make_row(b'n', 3, &unnamed, 24.0, 46.0).is_none());
+        let blank_wd: Tags = vec![("wikidata", "  ")];
+        assert!(make_row(b'n', 4, &blank_wd, 24.0, 46.0).is_none());
+    }
+}
+
 fn main() {
     let cli = Cli::parse();
     match run(&cli) {

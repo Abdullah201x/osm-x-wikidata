@@ -4,6 +4,9 @@ Verifies OSM PBF tag filtering, database schema initialization,
 spatial bounding box sanity checks, and entity extraction logic.
 """
 
+import os
+import pathlib
+import re
 import sqlite3
 import pytest
 
@@ -251,7 +254,7 @@ def test_extract_pbf_file_not_found(tmp_path, monkeypatch):
 
 def test_find_rust_extractor_env_controls(tmp_path, monkeypatch):
     """PBF_EXTRACTOR_USE_PY forces Python; PBF_EXTRACTOR_RS_BIN overrides discovery."""
-    fake = tmp_path / "pbf_extractor_rs.exe"
+    fake = tmp_path / "pbf_extractor_rs_fake"
     fake.write_text("")
     monkeypatch.setenv("PBF_EXTRACTOR_RS_BIN", str(fake))
     monkeypatch.delenv("PBF_EXTRACTOR_USE_PY", raising=False)
@@ -263,3 +266,66 @@ def test_find_rust_extractor_env_controls(tmp_path, monkeypatch):
     monkeypatch.setenv("PBF_EXTRACTOR_RS_BIN", str(fake))
     monkeypatch.setenv("PBF_EXTRACTOR_USE_PY", "1")
     assert pbf_extractor.find_rust_extractor() is None
+
+
+def test_find_rust_extractor_default_location_is_isolated(tmp_path, monkeypatch):
+    """Without env vars the binary is looked up under BASE_DIR/rust/pbf_extractor_rs/target/release."""
+    monkeypatch.delenv("PBF_EXTRACTOR_RS_BIN", raising=False)
+    monkeypatch.delenv("PBF_EXTRACTOR_USE_PY", raising=False)
+    monkeypatch.setattr(pbf_extractor, "BASE_DIR", str(tmp_path))
+    assert pbf_extractor.find_rust_extractor() is None
+    exe = "pbf_extractor_rs.exe" if os.name == "nt" else "pbf_extractor_rs"
+    built = tmp_path / "rust" / "pbf_extractor_rs" / "target" / "release" / exe
+    built.parent.mkdir(parents=True)
+    built.write_text("")
+    assert pbf_extractor.find_rust_extractor() == str(built)
+
+
+class _Proc:
+    def __init__(self, code=0, out="", err=""):
+        self.returncode, self.stdout, self.stderr = code, out, err
+
+
+def test_run_rust_extractor_parses_last_stdout_line(monkeypatch):
+    monkeypatch.setattr(pbf_extractor.subprocess, "run", lambda *a, **k: _Proc(0, 'noise\n{"linked": 1, "total_s": 0.5}\n'))
+    assert pbf_extractor.run_rust_extractor("x", "p.pbf") == {"linked": 1, "total_s": 0.5}
+
+
+@pytest.mark.parametrize("proc", [_Proc(1, "", "boom"), _Proc(0, "", ""), _Proc(0, "not json", "")])
+def test_run_rust_extractor_errors_become_runtime_error(monkeypatch, proc):
+    monkeypatch.setattr(pbf_extractor.subprocess, "run", lambda *a, **k: proc)
+    with pytest.raises(RuntimeError):
+        pbf_extractor.run_rust_extractor("x", "p.pbf")
+
+
+def test_extract_falls_back_to_python_when_rust_fails(tmp_path, monkeypatch):
+    """A failing Rust binary must not leave the cache empty: pyosmium runs instead."""
+    monkeypatch.setattr(pbf_extractor, "OSM_CACHE_DB", str(tmp_path / "fb.db"))
+    pbf = tmp_path / "x.osm.pbf"
+    pbf.write_bytes(b"")
+    monkeypatch.setattr(pbf_extractor, "assert_not_history_file", lambda p: None)
+    monkeypatch.setattr(pbf_extractor, "find_rust_extractor", lambda: "rust.exe")
+
+    def boom(exe, path):
+        raise RuntimeError("exit 1")
+
+    ran = []
+
+    class FakeHandler:
+        def apply_file(self, *a, **k):
+            ran.append("py")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(pbf_extractor, "run_rust_extractor", boom)
+    monkeypatch.setattr(pbf_extractor, "GCCPbfHandler", FakeHandler)
+    pbf_extractor.extract_pbf_to_cache(str(pbf), force_reparse=True)
+    assert ran == ["py"]
+
+
+def test_rust_and_python_target_keys_stay_in_sync():
+    """The Rust binary hard-codes TARGET_TAG_KEYS; fail loudly if the lists drift."""
+    src = (pathlib.Path(__file__).resolve().parent.parent / "rust" / "pbf_extractor_rs" / "src" / "main.rs").read_text(encoding="utf-8")
+    block = re.search(r"const TARGET_TAG_KEYS: \[&str; \d+\] = \[(.*?)\];", src, re.S).group(1)
+    assert tuple(re.findall(r'"([a-z_]+)"', block)) == TARGET_TAG_KEYS
