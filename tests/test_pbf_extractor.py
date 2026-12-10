@@ -4,6 +4,9 @@ Verifies OSM PBF tag filtering, database schema initialization,
 spatial bounding box sanity checks, and entity extraction logic.
 """
 
+import os
+import pathlib
+import re
 import sqlite3
 import pytest
 
@@ -247,3 +250,170 @@ def test_extract_pbf_file_not_found(tmp_path, monkeypatch):
     monkeypatch.setattr(pbf_extractor, "OSM_CACHE_DB", test_db)
     with pytest.raises(FileNotFoundError):
         extract_pbf_to_cache(pbf_path="/nonexistent/path/gcc.osm.pbf")
+
+
+def test_find_rust_extractor_env_controls(tmp_path, monkeypatch):
+    """PBF_EXTRACTOR_USE_PY forces Python; PBF_EXTRACTOR_RS_BIN overrides discovery."""
+    fake = tmp_path / "pbf_extractor_rs_fake"
+    fake.write_text("")
+    monkeypatch.setenv("PBF_EXTRACTOR_RS_BIN", str(fake))
+    monkeypatch.delenv("PBF_EXTRACTOR_USE_PY", raising=False)
+    assert pbf_extractor.find_rust_extractor() == str(fake)
+
+    monkeypatch.setenv("PBF_EXTRACTOR_RS_BIN", str(tmp_path / "missing"))
+    assert pbf_extractor.find_rust_extractor() is None
+
+    monkeypatch.setenv("PBF_EXTRACTOR_RS_BIN", str(fake))
+    monkeypatch.setenv("PBF_EXTRACTOR_USE_PY", "1")
+    assert pbf_extractor.find_rust_extractor() is None
+
+
+def test_find_rust_extractor_default_location_is_isolated(tmp_path, monkeypatch):
+    """Without env vars the binary is looked up under BASE_DIR/rust/pbf_extractor_rs/target/release."""
+    monkeypatch.delenv("PBF_EXTRACTOR_RS_BIN", raising=False)
+    monkeypatch.delenv("PBF_EXTRACTOR_USE_PY", raising=False)
+    monkeypatch.setattr(pbf_extractor, "BASE_DIR", str(tmp_path))
+    assert pbf_extractor.find_rust_extractor() is None
+    exe = "pbf_extractor_rs.exe" if os.name == "nt" else "pbf_extractor_rs"
+    built = tmp_path / "rust" / "pbf_extractor_rs" / "target" / "release" / exe
+    built.parent.mkdir(parents=True)
+    built.write_text("")
+    assert pbf_extractor.find_rust_extractor() == str(built)
+
+
+class _Proc:
+    def __init__(self, code=0, out="", err=""):
+        self.returncode, self.stdout, self.stderr = code, out, err
+
+
+def test_run_rust_extractor_parses_last_stdout_line(monkeypatch):
+    monkeypatch.setattr(pbf_extractor.subprocess, "run", lambda *a, **k: _Proc(0, 'noise\n{"linked": 1, "total_s": 0.5}\n'))
+    assert pbf_extractor.run_rust_extractor("x", "p.pbf") == {"linked": 1, "total_s": 0.5}
+
+
+@pytest.mark.parametrize("proc", [_Proc(1, "", "boom"), _Proc(0, "", ""), _Proc(0, "not json", "")])
+def test_run_rust_extractor_errors_become_runtime_error(monkeypatch, proc):
+    monkeypatch.setattr(pbf_extractor.subprocess, "run", lambda *a, **k: proc)
+    with pytest.raises(RuntimeError):
+        pbf_extractor.run_rust_extractor("x", "p.pbf")
+
+
+def test_extract_falls_back_to_python_when_rust_fails(tmp_path, monkeypatch):
+    """A failing Rust binary must not leave the cache empty: pyosmium runs instead."""
+    monkeypatch.setattr(pbf_extractor, "OSM_CACHE_DB", str(tmp_path / "fb.db"))
+    pbf = tmp_path / "x.osm.pbf"
+    pbf.write_bytes(b"")
+    monkeypatch.setattr(pbf_extractor, "assert_not_history_file", lambda p: None)
+    monkeypatch.setattr(pbf_extractor, "find_rust_extractor", lambda: "rust.exe")
+
+    def boom(exe, path):
+        raise RuntimeError("exit 1")
+
+    ran = []
+
+    class FakeHandler:
+        def apply_file(self, *a, **k):
+            ran.append("py")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(pbf_extractor, "run_rust_extractor", boom)
+    monkeypatch.setattr(pbf_extractor, "GCCPbfHandler", FakeHandler)
+    pbf_extractor.extract_pbf_to_cache(str(pbf), force_reparse=True)
+    assert ran == ["py"]
+
+
+def test_rust_and_python_target_keys_stay_in_sync():
+    """The Rust binary hard-codes TARGET_TAG_KEYS; fail loudly if the lists drift."""
+    src = (pathlib.Path(__file__).resolve().parent.parent / "rust" / "pbf_extractor_rs" / "src" / "main.rs").read_text(encoding="utf-8")
+    block = re.search(r"const TARGET_TAG_KEYS: \[&str; \d+\] = \[(.*?)\];", src, re.S).group(1)
+    assert tuple(re.findall(r'"([a-z_]+)"', block)) == TARGET_TAG_KEYS
+
+
+def test_run_rust_extractor_timeout_becomes_runtime_error(monkeypatch):
+    def hang(*a, **k):
+        raise pbf_extractor.subprocess.TimeoutExpired(cmd="x", timeout=5)
+
+    monkeypatch.setattr(pbf_extractor.subprocess, "run", hang)
+    with pytest.raises(RuntimeError, match="timed out"):
+        pbf_extractor.run_rust_extractor("x", "p.pbf")
+
+
+def test_run_rust_extractor_decodes_with_replace(monkeypatch):
+    seen = {}
+
+    def fake(*a, **k):
+        seen.update(k)
+        return _Proc(0, '{"total_s": 1}\n', "")
+
+    monkeypatch.setattr(pbf_extractor.subprocess, "run", fake)
+    pbf_extractor.run_rust_extractor("x", "p.pbf")
+    assert seen["errors"] == "replace" and seen["timeout"] > 0
+
+
+def test_fallback_clears_rows_rust_committed_before_failing(tmp_path, monkeypatch):
+    """Rust may commit and then fail; stale Rust-only rows must not survive the pyosmium fallback."""
+    db = str(tmp_path / "stale.db")
+    monkeypatch.setattr(pbf_extractor, "OSM_CACHE_DB", db)
+    pbf = tmp_path / "x.osm.pbf"
+    pbf.write_bytes(b"")
+    monkeypatch.setattr(pbf_extractor, "assert_not_history_file", lambda p: None)
+    monkeypatch.setattr(pbf_extractor, "find_rust_extractor", lambda: "rust.exe")
+
+    def commit_then_fail(exe, path):
+        conn = sqlite3.connect(db)
+        conn.execute("INSERT INTO osm_linked (osm_type, osm_id, lat, lon, qid) VALUES ('n', 99, 1.0, 2.0, 'Q1')")
+        conn.commit()
+        conn.close()
+        raise RuntimeError("bad stdout after commit")
+
+    class FakeHandler:
+        def apply_file(self, *a, **k):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(pbf_extractor, "run_rust_extractor", commit_then_fail)
+    monkeypatch.setattr(pbf_extractor, "GCCPbfHandler", FakeHandler)
+    pbf_extractor.extract_pbf_to_cache(str(pbf), force_reparse=True)
+    conn = sqlite3.connect(db)
+    assert conn.execute("SELECT COUNT(*) FROM osm_linked").fetchone()[0] == 0
+    conn.close()
+
+
+def test_rust_python_parity_on_tiny_fixture():
+    """Both backends must produce identical rows on the committed fixture (skipped without the binary)."""
+    import subprocess
+    import sys
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    fixture = root / "tests" / "fixtures" / "tiny_gcc.osm.pbf"
+    script = root / "rust" / "pbf_extractor_rs" / "verify_parity.py"
+    proc = subprocess.run([sys.executable, str(script), str(fixture)], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", cwd=str(root))
+    if proc.returncode == 2:
+        pytest.skip("Rust binary not built")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "PARITY OK" in proc.stdout
+    # Guard against a vacuous pass: the fixture must produce rows in every table.
+    for table in ("osm_linked", "osm_candidates", "osm_relation_members"):
+        m = re.search(rf"{table}: python=(\d+) rust=(\d+)", proc.stdout)
+        assert m and int(m.group(1)) > 0 and m.group(1) == m.group(2)
+
+
+def test_rust_and_python_bbox_stay_in_sync():
+    """Both backends hard-code the GCC sanity bbox; fail loudly if they drift."""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    rs = (root / "rust" / "pbf_extractor_rs" / "src" / "main.rs").read_text(encoding="utf-8")
+    py = (root / "pipeline" / "pbf_extractor.py").read_text(encoding="utf-8")
+    m = re.search(r"fn in_gcc_bbox.*?\((\d+\.\d+)\.\.=(\d+\.\d+)\)\.contains\(&lat\).*?\((\d+\.\d+)\.\.=(\d+\.\d+)\)\.contains\(&lon\)", rs, re.S)
+    assert m, "in_gcc_bbox not found in main.rs"
+    expected = tuple(float(x) for x in m.groups())
+    found = re.findall(r"(\d+\.\d+) <= lat <= (\d+\.\d+) and (\d+\.\d+) <= lon <= (\d+\.\d+)", py)
+    assert found, "bbox check not found in pbf_extractor.py"
+    for f in found:
+        assert tuple(float(x) for x in f) == expected
+    # Both round coordinates to 6 decimals
+    assert "{:.6}" in rs and "round(" in py and ", 6)" in py

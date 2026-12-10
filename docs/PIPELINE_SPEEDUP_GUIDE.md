@@ -8,7 +8,8 @@ Written 2026-11-23. Source: the Manara pipeline speed-up (same Geofabrik GCC ext
 
 1. **Python is not the problem; Python callbacks on every object are.** The GCC extract has ~34M nodes and ~4.2M ways. Calling a Python method for each one costs minutes, even when the method returns immediately.
 2. **Fix: let libosmium (C++) drop objects before Python sees them**, with `apply_file(..., filters=[...])`. Measured in Manara: `extract_places` 174 s -> 16 s, output byte-identical.
-3. **Do not use Rust.** For a Saudi/GCC-only, single-purpose project it adds a toolchain to maintain, and the cost was never the language. Both other projects reached the same conclusion (`PIPELINE_PERFORMANCE_PLAN.md`: "It does not come from Python").
+3. **Rust is used for the PBF scan only (measured, this project).** `rust/pbf_extractor_rs/` replaces the pyosmium scan: 114-126 s -> 8-15 s on `gcc-states-261209-internal.osm.pbf` (277 MB), identical rows in all three tables (`verify_parity.py`). It is a separate binary that writes straight into the SQLite cache, so no per-object Python conversion happens (the "boundary tax"). If the binary is missing or fails, the pipeline falls back to pyosmium. Do not extend Rust to matching or reverse QA without profiling first.
+3a. **Where the time goes now** (full run, Rust extractor, 278 s): matching 52%, reverse QA 40%, PBF scan 6%, boundaries 2%, SPARQL (cached) under 1%. Further speedups must target matching and reverse QA, not extraction.
 4. Fix the `find_pbf` glob first (section 1). It is a correctness bug, not a speed one.
 
 ## 1. Correctness first: `find_pbf` can pick the full-history file

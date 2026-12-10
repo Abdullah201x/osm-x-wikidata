@@ -14,6 +14,8 @@ import sys
 import time
 import json
 import argparse
+from collections import defaultdict
+from contextlib import contextmanager
 
 # Ensure UTF-8 output on Windows consoles
 try:
@@ -23,6 +25,19 @@ except Exception:
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
+
+# Wall-clock seconds per pipeline stage, summed across countries.
+STAGE_TIMINGS = defaultdict(float)
+
+
+@contextmanager
+def stage(name):
+    """Accumulate elapsed seconds for a named stage into STAGE_TIMINGS."""
+    t0 = time.perf_counter()
+    try:
+        yield
+    finally:
+        STAGE_TIMINGS[name] += time.perf_counter() - t0
 
 from pipeline.config import GCC_COUNTRIES, DATA_DIR, find_pbf
 from pipeline.country_boundaries import extract_and_cache_gcc_boundaries
@@ -99,9 +114,12 @@ def main():
 
     # Step 1: Scan / Update local PBF cache
     print("\n[Step 1/3] Checking & scanning local PBF file...")
-    linked_cnt, cand_cnt = extract_pbf_to_cache(pbf_file, force_reparse=args.reparse_pbf)
+    STAGE_TIMINGS.clear()
+    with stage("pbf_extract"):
+        linked_cnt, cand_cnt = extract_pbf_to_cache(pbf_file, force_reparse=args.reparse_pbf)
     if not args.skip_reverse:
-        extract_and_cache_gcc_boundaries(pbf_file)
+        with stage("boundaries"):
+            extract_and_cache_gcc_boundaries(pbf_file)
 
     # Determine countries to process
     if args.country.lower() == "all":
@@ -134,15 +152,18 @@ def main():
         print(f"\n[Step 2/3] ({idx}/{len(target_countries)}) Processing {c_info['name_en']} ({c_code})...")
 
         # Fetch Wikidata items
-        wd_items = fetch_country_wikidata(c_code, force_refresh=args.refresh_wikidata)
+        with stage("wikidata_sparql"):
+            wd_items = fetch_country_wikidata(c_code, force_refresh=args.refresh_wikidata)
 
         # Match against OSM
         print(f"  [Matching] Running spatial join & Arabic fuzzy matching for {c_code}...")
-        matched_result = match_country_items(c_code, wd_items)
+        with stage("matching"):
+            matched_result = match_country_items(c_code, wd_items)
 
         # Save country JSON file atomically
         out_file = os.path.join(DATA_DIR, f"{c_code.lower()}.json")
-        write_dataset(out_file, matched_result)
+        with stage("export"):
+            write_dataset(out_file, matched_result)
 
         file_size_kb = os.path.getsize(out_file) / 1024
         print(f"  [Export] Wrote {out_file} ({file_size_kb:.1f} KB, {matched_result['counts']['total']:,} items)")
@@ -155,7 +176,8 @@ def main():
         reverse_counts = None
         if not args.skip_reverse:
             print(f"  [Reverse QA] Running reverse tag audit & back-link analysis for {c_code}...")
-            reverse_res = run_reverse_analysis(c_code, force_refresh_wikidata=args.refresh_wikidata)
+            with stage("reverse_qa"):
+                reverse_res = run_reverse_analysis(c_code, force_refresh_wikidata=args.refresh_wikidata)
             reverse_counts = reverse_res["counts"]
 
         # Update summary for this country
@@ -189,6 +211,8 @@ def main():
             "review_gap": sum(rc.get("review_gap", 0) for rc in rev_counts_list),
         }
 
+    summary["timings_s"] = {k: round(v, 1) for k, v in STAGE_TIMINGS.items()}
+
     # Write summary.json atomically
     summary_file = os.path.join(DATA_DIR, "summary.json")
     tmp_summary = summary_file + ".tmp"
@@ -203,6 +227,8 @@ def main():
     print("\n==================================================")
     print(" PIPELINE RUN COMPLETE")
     print(f" Elapsed Time:     {elapsed:.1f}s")
+    for name, secs in STAGE_TIMINGS.items():
+        print(f"   {name:<16}{secs:8.1f}s  ({100 * secs / elapsed:4.1f}%)" if elapsed else f"   {name}: {secs:.1f}s")
     print(f" Total GCC Items:  {summary['total_items']:,}")
     print(f" Missing in OSM:   {summary['total_missing']:,} (🔴 needs mapping)")
     print(f" ML Candidates:    {summary['total_candidates']:,} (🟡 needs tag linkage)")

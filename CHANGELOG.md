@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed: Rust PBF extractor hardening (2026-12-10)
+- Rust scan is 8-15 s vs 114-126 s for pyosmium on the 277 MB GCC extract, with identical output. A larger SQLite cache cut the DB write from 8.5 s to 3.2 s.
+- Fallback is safer: 30-minute subprocess timeout (`PBF_EXTRACTOR_RS_TIMEOUT`), undecodable output no longer crashes, and rows Rust committed before failing are cleared before the pyosmium rerun.
+- `update_data.py` prints per-stage timings and stores them in `summary.json` as `timings_s`. With Rust, matching (52%) and reverse QA (40%) dominate a 278 s run.
+- CI checks Rust/Python parity on a tiny committed fixture (`tests/fixtures/tiny_gcc.osm.pbf`) and that the hard-coded tag keys and bbox have not drifted. The scheduled data workflow builds the extractor and falls back to pyosmium if the build fails.
+
 ### Changed: UX audit against the cognitive UX playbook (2026-11-24)
 - **Point of view:** `PRODUCT.md` ties each principle to a UX law. `DESIGN.md` is now the source of truth for tokens and icons, and `css/style.css` mirrors it.
 - **Palette and icons:** status colours follow DESIGN.md as RGB-channel tokens. Neon tints and idle pulse animations are gone, and claim/repair buttons pass AA. About 250 emoji are replaced by one SVG stroke-icon sprite. This also fixed doubled glyphs such as "⚡ ⚡ Link Now". Reverse-QA kind pills use dots that match the map markers.

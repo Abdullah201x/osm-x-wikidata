@@ -52,6 +52,10 @@ jobs:
           curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/osm/gcc-states-latest.osm.pbf" \
             https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf
 
+      - name: Build Rust PBF extractor (optional; pipeline falls back to pyosmium if this fails)
+        continue-on-error: true
+        run: cargo build --release --locked --manifest-path rust/pbf_extractor_rs/Cargo.toml
+
       - name: Run Wikidata & OSM sync pipeline
         run: |
           python update_data.py --refresh-wikidata --pbf "$RUNNER_TEMP/osm/gcc-states-latest.osm.pbf"

@@ -114,7 +114,7 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 │   ├── country_boundaries.py # GCC admin_level=2 boundary extractor
 │   ├── matcher.py            # Spatial join & candidate POI matcher
 │   ├── ml_matcher.py         # ML conflation model prediction
-│   ├── pbf_extractor.py      # pyosmium PBF scanner with SQLite caching
+│   ├── pbf_extractor.py      # PBF scanner with SQLite caching (Rust binary if built, else pyosmium)
 │   ├── physicality_filter.py # Filter for non-physical Wikidata items
 │   ├── reverse_matcher.py    # Reverse QA classification & confidence engine
 │   └── wikidata_fetcher.py   # SPARQL client with backoff & SQLite caching

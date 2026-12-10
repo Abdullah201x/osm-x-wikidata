@@ -33,3 +33,6 @@ htmlcov/
 # Impeccable engine binaries (fetched per platform locally)
 **/skills/impeccable/scripts/bin/
 
+
+# Rust build output
+rust/**/target/
