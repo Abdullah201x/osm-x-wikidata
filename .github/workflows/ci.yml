@@ -52,6 +52,19 @@ jobs:
       - name: Build pbf_extractor_rs
         run: cargo build --release --locked --manifest-path rust/pbf_extractor_rs/Cargo.toml
 
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+
+      - name: Rust/Python parity on fixture PBF
+        run: python -m pytest -q tests/test_pbf_extractor.py -k "parity or in_sync"
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 5

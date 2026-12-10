@@ -329,3 +329,91 @@ def test_rust_and_python_target_keys_stay_in_sync():
     src = (pathlib.Path(__file__).resolve().parent.parent / "rust" / "pbf_extractor_rs" / "src" / "main.rs").read_text(encoding="utf-8")
     block = re.search(r"const TARGET_TAG_KEYS: \[&str; \d+\] = \[(.*?)\];", src, re.S).group(1)
     assert tuple(re.findall(r'"([a-z_]+)"', block)) == TARGET_TAG_KEYS
+
+
+def test_run_rust_extractor_timeout_becomes_runtime_error(monkeypatch):
+    def hang(*a, **k):
+        raise pbf_extractor.subprocess.TimeoutExpired(cmd="x", timeout=5)
+
+    monkeypatch.setattr(pbf_extractor.subprocess, "run", hang)
+    with pytest.raises(RuntimeError, match="timed out"):
+        pbf_extractor.run_rust_extractor("x", "p.pbf")
+
+
+def test_run_rust_extractor_decodes_with_replace(monkeypatch):
+    seen = {}
+
+    def fake(*a, **k):
+        seen.update(k)
+        return _Proc(0, '{"total_s": 1}\n', "")
+
+    monkeypatch.setattr(pbf_extractor.subprocess, "run", fake)
+    pbf_extractor.run_rust_extractor("x", "p.pbf")
+    assert seen["errors"] == "replace" and seen["timeout"] > 0
+
+
+def test_fallback_clears_rows_rust_committed_before_failing(tmp_path, monkeypatch):
+    """Rust may commit and then fail; stale Rust-only rows must not survive the pyosmium fallback."""
+    db = str(tmp_path / "stale.db")
+    monkeypatch.setattr(pbf_extractor, "OSM_CACHE_DB", db)
+    pbf = tmp_path / "x.osm.pbf"
+    pbf.write_bytes(b"")
+    monkeypatch.setattr(pbf_extractor, "assert_not_history_file", lambda p: None)
+    monkeypatch.setattr(pbf_extractor, "find_rust_extractor", lambda: "rust.exe")
+
+    def commit_then_fail(exe, path):
+        conn = sqlite3.connect(db)
+        conn.execute("INSERT INTO osm_linked (osm_type, osm_id, lat, lon, qid) VALUES ('n', 99, 1.0, 2.0, 'Q1')")
+        conn.commit()
+        conn.close()
+        raise RuntimeError("bad stdout after commit")
+
+    class FakeHandler:
+        def apply_file(self, *a, **k):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(pbf_extractor, "run_rust_extractor", commit_then_fail)
+    monkeypatch.setattr(pbf_extractor, "GCCPbfHandler", FakeHandler)
+    pbf_extractor.extract_pbf_to_cache(str(pbf), force_reparse=True)
+    conn = sqlite3.connect(db)
+    assert conn.execute("SELECT COUNT(*) FROM osm_linked").fetchone()[0] == 0
+    conn.close()
+
+
+def test_rust_python_parity_on_tiny_fixture():
+    """Both backends must produce identical rows on the committed fixture (skipped without the binary)."""
+    import subprocess
+    import sys
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    fixture = root / "tests" / "fixtures" / "tiny_gcc.osm.pbf"
+    script = root / "rust" / "pbf_extractor_rs" / "verify_parity.py"
+    proc = subprocess.run([sys.executable, str(script), str(fixture)], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", cwd=str(root))
+    if proc.returncode == 2:
+        pytest.skip("Rust binary not built")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "PARITY OK" in proc.stdout
+    # Guard against a vacuous pass: the fixture must produce rows in every table.
+    for table in ("osm_linked", "osm_candidates", "osm_relation_members"):
+        m = re.search(rf"{table}: python=(\d+) rust=(\d+)", proc.stdout)
+        assert m and int(m.group(1)) > 0 and m.group(1) == m.group(2)
+
+
+def test_rust_and_python_bbox_stay_in_sync():
+    """Both backends hard-code the GCC sanity bbox; fail loudly if they drift."""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    rs = (root / "rust" / "pbf_extractor_rs" / "src" / "main.rs").read_text(encoding="utf-8")
+    py = (root / "pipeline" / "pbf_extractor.py").read_text(encoding="utf-8")
+    m = re.search(r"fn in_gcc_bbox.*?\((\d+\.\d+)\.\.=(\d+\.\d+)\)\.contains\(&lat\).*?\((\d+\.\d+)\.\.=(\d+\.\d+)\)\.contains\(&lon\)", rs, re.S)
+    assert m, "in_gcc_bbox not found in main.rs"
+    expected = tuple(float(x) for x in m.groups())
+    found = re.findall(r"(\d+\.\d+) <= lat <= (\d+\.\d+) and (\d+\.\d+) <= lon <= (\d+\.\d+)", py)
+    assert found, "bbox check not found in pbf_extractor.py"
+    for f in found:
+        assert tuple(float(x) for x in f) == expected
+    # Both round coordinates to 6 decimals
+    assert "{:.6}" in rs and "round(" in py and ", 6)" in py

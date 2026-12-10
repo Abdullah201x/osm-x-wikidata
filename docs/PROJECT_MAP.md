@@ -22,7 +22,7 @@ Concise index of where things live. Check here before searching the repository.
 ## Offline Pipeline (`pipeline/`)
 - `config.py` - GCC metadata, bounding boxes, P31 ontology
 - `pbf_extractor.py` - `pyosmium` PBF scanner with SQLite cache; uses the Rust binary when built (`PBF_EXTRACTOR_USE_PY=1` forces Python)
-- `../rust/pbf_extractor_rs/` - Rust PBF scanner (~7x faster); build: `cargo build --release --manifest-path rust/pbf_extractor_rs/Cargo.toml`; parity: `python rust/pbf_extractor_rs/verify_parity.py`
+- `../rust/pbf_extractor_rs/` - Rust PBF scanner (~7x faster); build: `cargo build --release --manifest-path rust/pbf_extractor_rs/Cargo.toml`; parity: `python rust/pbf_extractor_rs/verify_parity.py`; tiny fixture: `tests/fixtures/make_tiny_pbf.py` -> `tiny_gcc.osm.pbf`
 - `wikidata_fetcher.py` - SPARQL client with backoff & SQLite cache
 - `country_boundaries.py` - GCC `admin_level=2` polygon extraction
 - `arabic_normalizer.py` - Arabic NLP normalization & string similarity

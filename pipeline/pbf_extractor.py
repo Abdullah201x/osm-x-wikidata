@@ -54,12 +54,26 @@ def find_rust_extractor() -> Optional[str]:
     return path if os.path.isfile(path) else None
 
 
+def _rust_timeout() -> float:
+    """Seconds before a hung Rust scan is killed (PBF_EXTRACTOR_RS_TIMEOUT, default 30 min)."""
+    try:
+        return float(os.environ.get("PBF_EXTRACTOR_RS_TIMEOUT", "1800"))
+    except ValueError:
+        return 1800.0
+
+
 def run_rust_extractor(exe: str, pbf_path: str) -> dict:
     """Scan the PBF into OSM_CACHE_DB with the Rust binary; returns its JSON summary."""
-    proc = subprocess.run(
-        [exe, "--pbf", pbf_path, "--db", OSM_CACHE_DB],
-        capture_output=True, text=True, encoding="utf-8",
-    )
+    try:
+        proc = subprocess.run(
+            [exe, "--pbf", pbf_path, "--db", OSM_CACHE_DB],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=_rust_timeout(),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"pbf_extractor_rs timed out after {exc.timeout:.0f}s") from exc
+    if proc.stderr.strip() and proc.returncode == 0:
+        print(f"  [OSM Parser] Rust stderr: {proc.stderr.strip()}")
     if proc.returncode != 0:
         raise RuntimeError(f"pbf_extractor_rs failed (exit {proc.returncode}): {proc.stderr.strip()}")
     try:
@@ -322,6 +336,17 @@ class GCCPbfHandler(osmium.SimpleHandler):
         self._flush()
         self.conn.close()
 
+def _clear_cache_tables() -> None:
+    """Empty the three extraction tables before a (re)scan."""
+    conn = sqlite3.connect(OSM_CACHE_DB)
+    try:
+        for table in ("osm_linked", "osm_candidates", "osm_relation_members"):
+            conn.execute(f"DELETE FROM {table}")
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def extract_pbf_to_cache(pbf_path: Optional[str] = None, force_reparse: bool = False) -> Tuple[int, int]:
     """
     Extracts linked entities and candidate POIs from the local PBF file into SQLite.
@@ -357,14 +382,7 @@ def extract_pbf_to_cache(pbf_path: Optional[str] = None, force_reparse: bool = F
     print(f"  [OSM Parser] Parsing {os.path.basename(pbf_path)} ({os.path.getsize(pbf_path) / (1024*1024):.1f} MB)...")
     start_time = time.time()
 
-    # Clear old records
-    conn = sqlite3.connect(OSM_CACHE_DB)
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM osm_linked")
-    cursor.execute("DELETE FROM osm_candidates")
-    cursor.execute("DELETE FROM osm_relation_members")
-    conn.commit()
-    conn.close()
+    _clear_cache_tables()
 
     # KeyFilter runs in C++ before the Python callbacks. The node-location handler runs
     # before filters, so untagged nodes are skipped yet way centroids still resolve.
@@ -373,11 +391,14 @@ def extract_pbf_to_cache(pbf_path: Optional[str] = None, force_reparse: bool = F
     if rust_exe:
         try:
             summary = run_rust_extractor(rust_exe, pbf_path)
-            print(f"  [OSM Parser] Rust scan: {summary.get('total_s', 0):.1f}s")
+            print(f"  [OSM Parser] Rust scan: {summary.get('total_s', 0):.1f}s "
+                  f"(pass1 {summary.get('pass1_s', 0):.1f}s, pass2 {summary.get('pass2_s', 0):.1f}s)")
             scanned = True
         except (RuntimeError, OSError) as exc:
-            # The Rust run is one transaction, so tables are still empty; redo with pyosmium.
+            # Rust may have committed before failing (e.g. bad stdout, killed after commit),
+            # so clear again to avoid keeping rows that pyosmium would not produce.
             print(f"  [OSM Parser] WARNING: Rust extractor failed ({exc}); falling back to pyosmium.")
+            _clear_cache_tables()
     if not scanned:
         handler = GCCPbfHandler()
         handler.apply_file(

@@ -289,7 +289,7 @@ fn write_db(db: &Path, rows: &[Row], members: &[(i64, u8, i64, String)]) -> Resu
     let mut conn = Connection::open(db).map_err(|e| format!("open db: {}", e))?;
     conn.busy_timeout(std::time::Duration::from_secs(60)).map_err(|e| e.to_string())?;
     let _ = conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()));
-    conn.execute_batch("PRAGMA synchronous=NORMAL").map_err(|e| e.to_string())?;
+    conn.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA cache_size=-262144; PRAGMA temp_store=MEMORY").map_err(|e| e.to_string())?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     {
         let mut ins_l = tx.prepare("INSERT OR REPLACE INTO osm_linked VALUES (?,?,?,?,?,?,?,?,?,?,?)").map_err(|e| e.to_string())?;
@@ -345,11 +345,13 @@ fn run(cli: &Cli) -> Result<String, String> {
     acc.members.sort_unstable();
     acc.members.dedup();
 
+    let t3 = t0.elapsed().as_secs_f64();
     write_db(&cli.db, &acc.rows, &acc.members)?;
+    let t4 = t0.elapsed().as_secs_f64();
     let linked = acc.rows.iter().filter(|r| r.linked.is_some()).count();
     Ok(format!(
-        "{{\"linked\": {}, \"candidates\": {}, \"relation_members\": {}, \"pass1_s\": {:.2}, \"pass2_s\": {:.2}, \"total_s\": {:.2}}}",
-        linked, acc.rows.len() - linked, acc.members.len(), t1, t2 - t1, t0.elapsed().as_secs_f64()
+        "{{\"linked\": {}, \"candidates\": {}, \"relation_members\": {}, \"pass1_s\": {:.2}, \"pass2_s\": {:.2}, \"centroid_s\": {:.2}, \"write_s\": {:.2}, \"total_s\": {:.2}}}",
+        linked, acc.rows.len() - linked, acc.members.len(), t1, t2 - t1, t3 - t2, t4 - t3, t0.elapsed().as_secs_f64()
     ))
 }
 
