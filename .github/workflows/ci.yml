@@ -57,10 +57,12 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements.txt
+            backend/requirements.txt
 
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest
+        run: pip install -r requirements.txt -r backend/requirements.txt httpx pytest
 
       - name: Rust/Python parity on fixture PBF
         run: python -m pytest -q tests/test_pbf_extractor.py -k "parity or in_sync"
