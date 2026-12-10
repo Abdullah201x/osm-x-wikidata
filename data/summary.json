@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-12-09T17:43:09Z",
+  "updated_at": "2026-12-10T19:20:39Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
-  "total_items": 93094,
-  "total_missing": 83316,
-  "total_candidates": 5882,
-  "total_linked": 3896,
+  "total_items": 92909,
+  "total_missing": 83136,
+  "total_candidates": 5879,
+  "total_linked": 3894,
   "countries": {
     "KW": {
       "name_en": "Kuwait",
@@ -77,9 +77,9 @@
       "name_ar": "سلطنة عمان",
       "file": "om.json",
       "counts": {
-        "total": 2801,
+        "total": 2802,
         "missing": 1667,
-        "candidates": 389,
+        "candidates": 390,
         "linked": 745,
         "filtered_non_physical": 628
       },
@@ -99,11 +99,11 @@
       "name_ar": "المملكة العربية السعودية",
       "file": "sa.json",
       "counts": {
-        "total": 82745,
-        "missing": 76958,
-        "candidates": 4391,
-        "linked": 1396,
-        "filtered_non_physical": 4273
+        "total": 82559,
+        "missing": 76778,
+        "candidates": 4387,
+        "linked": 1394,
+        "filtered_non_physical": 4274
       },
       "reverse_counts": {
         "total_tagged": 3388,
@@ -128,7 +128,7 @@
         "filtered_non_physical": 69
       },
       "reverse_counts": {
-        "total_tagged": 226,
+        "total_tagged": 224,
         "missing_backlink": 165,
         "missing_backlink_high": 85,
         "missing_backlink_medium": 57,
@@ -139,9 +139,9 @@
       }
     }
   },
-  "total_filtered_non_physical": 6326,
+  "total_filtered_non_physical": 6327,
   "reverse_totals": {
-    "total_tagged": 6499,
+    "total_tagged": 6497,
     "missing_backlink": 3388,
     "missing_backlink_high": 1052,
     "missing_backlink_medium": 1561,
@@ -149,5 +149,13 @@
     "broken_osm_tag": 117,
     "conflict": 1237,
     "review_gap": 1800
+  },
+  "timings_s": {
+    "pbf_extract": 10.9,
+    "boundaries": 6.9,
+    "wikidata_sparql": 320.0,
+    "matching": 137.6,
+    "export": 0.5,
+    "reverse_qa": 49.1
   }
 }
