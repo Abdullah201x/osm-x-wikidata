@@ -161,6 +161,7 @@ class DatasetStore:
 
         return {
             "country": cc.upper(),
+            "counts": dataset.get("counts", {}),  # Country totals before query filters
             "counts_by_kind": counts_by_kind,
             "total": total,
             "page": page,

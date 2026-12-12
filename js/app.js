@@ -176,6 +176,7 @@ async function loadSummary() {
 }
 
 function renderSummaryStats() {
+  if (currentMode === "reverse") return renderReverseSummaryStats();
   if (!summaryData) return;
   const countryCounts = summaryData.countries[currentCountry.toUpperCase()]?.counts || summaryData;
   let total = countryCounts.total || countryCounts.total_items || 0;
@@ -214,6 +215,35 @@ function renderSummaryStats() {
   }
 }
 
+let activeLoad;
+function startLoad() {
+  activeLoad?.abort();
+  activeLoad = new AbortController();
+  return activeLoad.signal;
+}
+
+async function fetchReversePages(country, signal) {
+  const items = [];
+  let counts, total;
+  for (let page = 1; ; page++) {
+    const res = await fetch(`/api/v1/reverse?cc=${country}&page_size=200&page=${page}`, { signal });
+    if (!res.ok) throw new Error(`Reverse page ${page}: HTTP ${res.status}`);
+    const batch = await res.json();
+    signal.throwIfAborted();
+    if (page === 1) {
+      counts = { ...batch.counts_by_kind, ...batch.counts };
+      total = batch.total;
+    }
+    if (batch.page !== page || !Number.isInteger(total) || batch.total !== total ||
+        !Array.isArray(batch.items) || items.length + batch.items.length > total ||
+        (!batch.items.length && items.length < total)) {
+      throw new Error("Inconsistent reverse QA pages");
+    }
+    items.push(...batch.items);
+    if (items.length === total) return { country: country.toUpperCase(), counts, items };
+  }
+}
+
 async function loadCountry(code) {
   if (code.toLowerCase() !== currentCountry) {
     // The selection belongs to the previous country; keep it out of the URL and shortcuts.
@@ -229,13 +259,16 @@ async function loadCountry(code) {
     return;
   }
 
+  const signal = startLoad();
   const loadingEl = showLoading(currentCountry);
 
   try {
     const vParam = summaryData?.updated_at ? `?v=${encodeURIComponent(summaryData.updated_at)}` : "";
-    const res = await fetch(`${ImportAccess.datasetUrl(currentCountry)}${vParam}`);
+    const res = await fetch(`${ImportAccess.datasetUrl(currentCountry)}${vParam}`, { signal });
     if (!res.ok) throw new Error(`Could not load ${ImportAccess.datasetUrl(currentCountry)}`);
-    loadedDataset = await res.json();
+    const dataset = await res.json();
+    if (signal.aborted) return;
+    loadedDataset = dataset;
     window.loadedDataset = loadedDataset;
 
     // Set map center and zoom
@@ -251,17 +284,22 @@ async function loadCountry(code) {
     applyFilters();
     renderSummaryStats();
   } catch (e) {
+    if (signal.aborted) return;
+    loadedDataset = window.loadedDataset = { items: [] };
+    applyFilters();
+    renderSummaryStats();
     console.error("Failed to load country data:", e);
     Notify.error(i18n("loadFailed", { country: countryName(currentCountry) }), {
       action: { label: i18n("btnRetry"), onClick: () => loadCountry(currentCountry) },
     });
   } finally {
-    if (loadingEl) loadingEl.style.display = "none";
+    if (!signal.aborted && loadingEl) loadingEl.style.display = "none";
   }
 }
 
 async function loadReverseData(country) {
   currentCountry = country.toLowerCase();
+  const signal = startLoad();
   const loadingEl = showLoading(currentCountry);
 
   try {
@@ -270,25 +308,18 @@ async function loadReverseData(country) {
 
     // 1. Try static JSON first
     try {
-      const res = await fetch(`data/reverse_${currentCountry}.json${vParam}`);
+      const res = await fetch(`data/reverse_${currentCountry}.json${vParam}`, { signal });
       if (res.ok) {
         data = await res.json();
       }
     } catch (e) {
+      if (signal.aborted) return;
       console.warn("Could not load static reverse json, falling back to API:", e);
     }
 
     // 2. Fallback to API if static JSON not present
-    if (!data) {
-      const apiRes = await fetch(`/api/v1/reverse?cc=${currentCountry}&page_size=200`);
-      if (apiRes.ok) {
-        data = await apiRes.json();
-      }
-    }
-
-    if (!data) {
-      throw new Error(`Reverse dataset for ${currentCountry.toUpperCase()} not found.`);
-    }
+    if (!data) data = await fetchReversePages(country, signal);
+    if (signal.aborted) return;
 
     loadedReverseDataset = data;
     window.loadedReverseDataset = loadedReverseDataset;
@@ -300,22 +331,23 @@ async function loadReverseData(country) {
     renderReverseSummaryStats();
     applyReverseFilters();
   } catch (err) {
+    if (signal.aborted) return;
     console.error("Failed to load reverse data:", err);
-    loadedReverseDataset = { country: currentCountry.toUpperCase(), counts: {}, items: [] };
+    loadedReverseDataset = window.loadedReverseDataset = { country: currentCountry.toUpperCase(), counts: {}, items: [] };
     renderReverseSummaryStats();
     applyReverseFilters();
     // An empty map would otherwise read as "nothing to fix"; say that loading failed.
     Notify.error(i18n("loadReverseFailed", { country: countryName(currentCountry) }), {
-      action: { label: i18n("btnRetry"), onClick: () => loadReverseData(currentCountry) },
+      action: { label: i18n("btnRetry"), onClick: () => loadCountry(currentCountry) },
     });
   } finally {
-    if (loadingEl) loadingEl.style.display = "none";
+    if (!signal.aborted && loadingEl) loadingEl.style.display = "none";
   }
 }
 
 function renderReverseSummaryStats() {
   const counts = loadedReverseDataset?.counts || {};
-  const total = counts.total_tagged || 0;
+  const total = counts.total_tagged ?? "—";
   const backlinks = counts.missing_backlink || 0;
   const broken = counts.broken_osm_tag || 0;
   const conflicts = counts.conflict || 0;
@@ -901,6 +933,10 @@ function setupRefinePanels() {
 async function switchMode(mode) {
   if (mode === currentMode) return;
   currentMode = mode;
+  clearTimeout(viewportTimer);
+  document.querySelectorAll('[id^="stat-"][id$="-inview"]').forEach(el => {
+    el.style.display = "none";
+  });
   // Forward items are arrays and reverse items objects; a selection never carries across modes.
   selectedItem = null;
   window.selectedItem = null;
@@ -928,8 +964,7 @@ async function switchMode(mode) {
     if (lblCand) lblCand.innerText = t.statCandidates;
     if (lblLinked) lblLinked.innerText = t.statLinked;
 
-    renderSummaryStats();
-    applyFilters();
+    await loadCountry(currentCountry);
   } else {
     if (btnFwd) { btnFwd.classList.remove("active"); btnFwd.setAttribute("aria-pressed", "false"); }
     if (btnRev) { btnRev.classList.add("active"); btnRev.setAttribute("aria-pressed", "true"); }
@@ -1048,6 +1083,7 @@ function scheduleViewportStats() {
 }
 
 function computeViewportStats() {
+  if (currentMode === "reverse") return;
   const bounds = MapController.getBounds();
   if (!bounds || !filteredItems) return;
 
@@ -1160,6 +1196,14 @@ function selectItem(item, marker = null, skipFly = false) {
       confidenceBadge = `<span class="badge-ai-conf ${badgeClass}">${escapeHtml(i18n("matchConfidence", { n: pct }))}</span>`;
       displayInfo = rest;
     }
+    const evidence = loadedDataset?.match_evidence?.[qid];
+    const signals = [];
+    if (evidence) {
+      if (evidence.ar) signals.push(i18n("simAr", { n: evidence.ar }));
+      if (evidence.en) signals.push(i18n("simEn", { n: evidence.en }));
+      if (evidence.clean > evidence.ar) signals.push(i18n("simClean", { n: evidence.clean }));
+      signals.push(i18n(evidence.type > 0 ? "typeAgrees" : evidence.type < 0 ? "typeConflict" : "typeUnknown"));
+    }
     candHtml = `
       <div class="candidate-box">
         <div class="candidate-box-head">
@@ -1167,6 +1211,7 @@ function selectItem(item, marker = null, skipFly = false) {
           ${confidenceBadge}
         </div>
         <div class="cand-details">${escapeHtml(displayInfo)} (OSM ID: <code>${escapeHtml(effectiveOsmRef)}</code>)</div>
+        ${signals.length ? `<div class="cand-details">${escapeHtml(signals.join(" · "))}</div>` : ""}
       </div>
     `;
   }
@@ -1432,6 +1477,7 @@ function selectItem(item, marker = null, skipFly = false) {
 
     try {
       const result = await LiveVerifier.verifyItemLive(item);
+      if (selectedItem !== item || currentMode !== "forward") return;
 
       if (result.status === "linked") {
         resBox.className = "verify-feedback success";
@@ -1466,7 +1512,7 @@ function selectItem(item, marker = null, skipFly = false) {
                   </div>
                   <div class="cand-meta-line">
                     <a href="https://www.openstreetmap.org/${ref.type}/${ref.id}" target="_blank" rel="noopener"><code>${escapeHtml(cand.ref)}</code> ↗</a>
-                    · <span class="cand-reason-tag">${escapeHtml(cand.matchedReason)}</span>
+                    · <span class="cand-reason-tag">${escapeHtml(cand.evidence.map(key => i18n(key)).join(" · "))}</span>
                   </div>
                   <div class="cand-button-bar">
                     <button class="btn btn-cand-mini btn-cand-direct-link" data-action="link">${icon("bolt")} ${t.linkSingleNow}</button>
