@@ -1,8 +1,7 @@
 services:
   osmwd-api:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: ghcr.io/abdullah201x/osmwd-api:main
+    pull_policy: always
     container_name: osmwd-api
     restart: unless-stopped
     environment:
@@ -24,9 +23,8 @@ services:
       - coolify
 
   osmwd-web:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/abdullah201x/osmwd-web:main
+    pull_policy: always
     container_name: osmwd-web
     restart: unless-stopped
     environment:
