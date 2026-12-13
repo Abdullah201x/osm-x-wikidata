@@ -417,7 +417,15 @@ def find_ml_candidate(
     distances = []
 
     for c in nearby_cands:
-        dist = lat_lon_distance_m(wd_lat, wd_lon, c[2], c[3])
+        # Same maths as lat_lon_distance_m, with a cheap per-axis reject before the sqrt:
+        # most pairs in a 3x3 grid neighbourhood are far outside MAX_DIST_M.
+        dy = (c[2] - wd_lat) * M_PER_DEG_LAT
+        if dy > MAX_DIST_M or dy < -MAX_DIST_M:
+            continue
+        dx = (c[3] - wd_lon) * M_PER_DEG_LON
+        if dx > MAX_DIST_M or dx < -MAX_DIST_M:
+            continue
+        dist = math.sqrt(dx * dx + dy * dy)
         if dist <= MAX_DIST_M:
             feats, sim_max = extract_pair_features(wd_item, c, dist)
             # High-efficiency pre-filter: candidates with (near) zero name similarity are skipped
