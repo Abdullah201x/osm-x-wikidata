@@ -154,5 +154,11 @@
 {"date":"2026-12-13","cc":"kw","linked":117,"candidates":65,"missing_backlink":119,"broken":7,"conflict":16},
 {"date":"2026-12-13","cc":"om","linked":745,"candidates":391,"missing_backlink":689,"broken":0,"conflict":45},
 {"date":"2026-12-13","cc":"qa","linked":220,"candidates":198,"missing_backlink":180,"broken":5,"conflict":43},
-{"date":"2026-12-13","cc":"sa","linked":1387,"candidates":4399,"missing_backlink":1264,"broken":57,"conflict":909}
+{"date":"2026-12-13","cc":"sa","linked":1387,"candidates":4399,"missing_backlink":1264,"broken":57,"conflict":909},
+{"date":"2026-12-14","cc":"ae","linked":1223,"candidates":767,"missing_backlink":970,"broken":44,"conflict":210},
+{"date":"2026-12-14","cc":"bh","linked":196,"candidates":75,"missing_backlink":165,"broken":5,"conflict":14},
+{"date":"2026-12-14","cc":"kw","linked":117,"candidates":65,"missing_backlink":119,"broken":7,"conflict":16},
+{"date":"2026-12-14","cc":"om","linked":745,"candidates":391,"missing_backlink":689,"broken":0,"conflict":45},
+{"date":"2026-12-14","cc":"qa","linked":220,"candidates":200,"missing_backlink":180,"broken":5,"conflict":43},
+{"date":"2026-12-14","cc":"sa","linked":1397,"candidates":4406,"missing_backlink":1266,"broken":57,"conflict":909}
 ]}
