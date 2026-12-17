@@ -16,6 +16,7 @@ export function loadApp() {
 
   globalThis.MapController = {
     renderItems: vi.fn(),
+    renderReverseItems: vi.fn(),
     flyTo: vi.fn(),
     clearCandidatesFromMap: vi.fn(),
     switchBasemap: vi.fn(),
@@ -54,7 +55,7 @@ export function loadApp() {
     };`;
   return loadScript(
     'app.js',
-    ['__app', 'applyFilters', 'setupKeyboardShortcuts', 'selectReverseItem', 'updateUrlHash'],
+    ['__app', 'loadCountry', 'computeViewportStats', 'applyFilters', 'setupKeyboardShortcuts', 'selectReverseItem', 'updateUrlHash'],
     accessor
   );
 }

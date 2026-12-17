@@ -101,3 +101,19 @@ def test_find_ml_candidate():
     assert chosen_cand[1] == 101  # picked node 101
     assert prob >= 0.50
     assert 0 <= dist_m <= 400
+
+def test_match_evidence_and_tie_break():
+    import numpy as np
+    from pipeline.ml_matcher import match_evidence
+
+    class Tied:
+        def predict_proba(self, rows):
+            return np.array([[0.2, 0.8]] * len(rows))
+
+    item = dict(lat=25, lon=46, name_en="Noor Mosque", cat=6)
+    base = ("n", 1, 25, 46, "Noor Mosque", "", "", "amenity")
+    cafe = (*base, "cafe")
+    mosque = (*base, "place_of_worship")
+    assert match_evidence(item, cafe, 0)["type"] == -1
+    assert match_evidence(item, mosque, 0)["en"] == 100
+    assert find_ml_candidate(Tied(), item, [cafe, mosque])[0] == mosque

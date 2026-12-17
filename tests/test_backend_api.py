@@ -43,6 +43,23 @@ def test_healthz_freshness(client):
     assert "status" in data
     assert "age_hours" in data or "detail" in data
 
+def test_reverse_country_counts_are_independent_of_page_and_filters():
+    from app.store import DatasetStore
+
+    store = DatasetStore.__new__(DatasetStore)
+    store.maybe_reload = lambda: None
+    store._corpus = {}
+    store.reverse_datasets = {"bh": {
+        "counts": {"total_tagged": 500, "conflict": 2},
+        "items": [{"kind": "conflict"}, {"kind": "conflict"}, {"kind": "review_gap"}],
+    }}
+    result = store.query_reverse("bh", kinds=["conflict"], page_size=1)
+    assert result["counts"]["total_tagged"] == 500
+    assert result["counts_by_kind"] == {"conflict": 2}
+    assert result["total"] == 2
+    assert len(result["items"]) == 1
+
+
 def test_reverse_endpoint_query(client):
     r = client.get("/api/v1/reverse?cc=bh&page=1&page_size=10")
     assert r.status_code == 200

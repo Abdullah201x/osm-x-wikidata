@@ -63,7 +63,8 @@ const LiveVerifier = {
     const lat = item[1];
     const lon = item[2];
     const targetNameAr = ArabicUtils.normalize(item[5] || "", true);
-    const targetNameEn = (item[6] || "").toLowerCase().trim();
+    const english = value => (value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const targetNameEn = english(item[6]);
 
     // Query 300m around coordinates (nodes, ways, relations with center)
     const query = `[out:json][timeout:10];(
@@ -83,7 +84,7 @@ const LiveVerifier = {
       way(around:300,${lat},${lon})[building][name];
       way(around:300,${lat},${lon})[name];
       relation(around:300,${lat},${lon})[name];
-    );out tags center;`;
+    );out body center;`;
 
     let data = null;
     let endpointIndex = 0;
@@ -116,13 +117,11 @@ const LiveVerifier = {
       const elRef = `${elType}${el.id}`;
 
       // Coordinates resolution (node vs way/rel center)
-      const elLat = el.lat !== undefined ? el.lat : (el.center ? el.center.lat : lat);
-      const elLon = el.lon !== undefined ? el.lon : (el.center ? el.center.lon : lon);
-      const distM = this.calcDistanceM(lat, lon, elLat, elLon);
-
+      const elLat = el.lat ?? el.center?.lat;
+      const elLon = el.lon ?? el.center?.lon;
+      const located = Number.isFinite(elLat) && Number.isFinite(elLon);
+      const distM = located ? this.calcDistanceM(lat, lon, elLat, elLon) : null;
       const name = tags.name || tags["name:ar"] || tags["name:en"] || "";
-      const normName = ArabicUtils.normalize(name, true);
-      const nameEn = (tags["name:en"] || "").toLowerCase();
 
       // Check 1: Direct wikidata tag match
       if (tags.wikidata === qid) {
@@ -138,45 +137,39 @@ const LiveVerifier = {
         break;
       }
 
-      // Skip unnamed boundaries and generic highway ways
-      if (!name && !tags.amenity && !tags.historic && !tags.tourism) {
-        continue;
-      }
-
-      // Check 2: Match scoring
-      let score = 0.0;
-      let matchedReason = "";
-
-      if (targetNameAr && normName) {
-        if (normName === targetNameAr) {
-          score = 1.0;
-          matchedReason = "Exact Arabic Name Match";
-        } else if (normName.includes(targetNameAr) || targetNameAr.includes(normName)) {
-          score = 0.8;
-          matchedReason = "Partial Arabic Name Match";
+      // Never propose replacing another item's link or assume missing coordinates are nearby.
+      if (!located || tags.wikidata) continue;
+      const evidence = [];
+      const compare = (target, values, normalize, language) => {
+        if (!target) return;
+        const names = values.filter(Boolean).flatMap(value => value.split(";")).map(normalize).filter(Boolean);
+        if (names.includes(target)) {
+          evidence.push(language + "Exact");
+        } else if (names.some(candidate => {
+          const [short, long] = candidate.length < target.length ? [candidate, target] : [target, candidate];
+          return short.length >= 4 && short.includes(" ") && (" " + long + " ").includes(" " + short + " ");
+        })) {
+          evidence.push(language + "Partial");
         }
-      }
+      };
+      compare(targetNameAr, [tags["name:ar"], tags.name, tags["alt_name:ar"], tags.alt_name],
+        value => ArabicUtils.normalize(value, true), "ar");
+      compare(targetNameEn, [tags["name:en"], tags.name, tags["alt_name:en"], tags.alt_name], english, "en");
 
-      if (targetNameEn && nameEn) {
-        if (nameEn === targetNameEn) {
-          score = Math.max(score, 1.0);
-          matchedReason = "Exact English Name Match";
-        } else if (nameEn.includes(targetNameEn) || targetNameEn.includes(nameEn)) {
-          score = Math.max(score, 0.75);
-          matchedReason = "Partial English Name Match";
-        }
-      }
-
-      // Proximity score bonus
+      const exact = evidence.some(key => key.endsWith("Exact"));
+      let score = exact ? 0.72 : evidence.length ? 0.42 : 0;
+      if (evidence.length === 2) score += 0.06;
+      if (!evidence.length) evidence.push("nearOnly");
       if (distM <= 50) {
-        score += 0.2;
-      } else if (distM <= 120) {
         score += 0.1;
+        evidence.push("within50");
+      } else if (distM <= 120) {
+        score += 0.05;
+        evidence.push("within120");
       }
-
-      // Tag type match bonus
       if (item[3] === 6 && (tags.amenity === "place_of_worship" || tags.building === "mosque")) {
-        score += 0.15;
+        score += 0.12;
+        evidence.push("worshipType");
       }
 
       if (score >= 0.4 || (name && distM <= 80)) {
@@ -188,7 +181,7 @@ const LiveVerifier = {
           lon: elLon,
           tags: tags,
           score: Math.min(1.0, score),
-          matchedReason: matchedReason || `Nearby (${distM}m)`
+          evidence
         });
       }
     }

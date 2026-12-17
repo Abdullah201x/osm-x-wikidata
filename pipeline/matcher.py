@@ -13,7 +13,7 @@ from typing import Dict, List, Any, Tuple
 from pipeline.config import GCC_COUNTRIES
 from pipeline.pbf_extractor import OSM_CACHE_DB
 from pipeline.physicality_filter import is_physical_mappable
-from pipeline.ml_matcher import load_or_train_matcher, find_ml_candidate
+from pipeline.ml_matcher import load_or_train_matcher, find_ml_candidate, match_evidence
 
 def match_country_items(country_code: str, wd_items: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
@@ -60,6 +60,7 @@ def match_country_items(country_code: str, wd_items: List[Dict[str, Any]]) -> Di
         grid[cell].append(c)
 
     compiled_items = []
+    evidence = {}
     counts = {
         "total": 0,
         "missing": 0,
@@ -114,6 +115,7 @@ def match_country_items(country_code: str, wd_items: List[Dict[str, Any]]) -> Di
                 osm_ref = f"{best_cand[0]}{best_cand[1]}"
                 cand_name = best_cand[5] or best_cand[4] or best_cand[6] or ""
                 cand_info = f"{int(prob * 100)}% Match | {dist}m | {cand_name}"
+                evidence[qid] = match_evidence(item, best_cand, dist)
                 counts["candidates"] += 1
             else:
                 status = 0  # MISSING_IN_OSM
@@ -157,5 +159,6 @@ def match_country_items(country_code: str, wd_items: List[Dict[str, Any]]) -> Di
         "center": c_info["center"],
         "zoom": c_info["default_zoom"],
         "counts": counts,
+        "match_evidence": evidence,
         "items": compiled_items
     }

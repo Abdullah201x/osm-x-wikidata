@@ -56,6 +56,8 @@ def compute_category_compatibility(cat_id: int, p31: str, main_k: str, main_v: s
     if cat_id == 6 or p31 in ('Q32815', 'Q16970'):
         if main_k == 'amenity' and main_v in ('place_of_worship', 'mosque'):
             return 1.0
+        if main_k == 'amenity' and main_v in ('restaurant', 'cafe', 'bank'):
+            return -1.0
         if main_k in ('shop', 'craft', 'office', 'restaurant', 'cafe', 'bank'):
             return -1.0
 
@@ -154,6 +156,17 @@ def extract_pair_features(wd_item: Dict[str, Any], osm_cand: Tuple, dist_m: floa
         is_way
     ]
     return feats, sim_max
+
+def match_evidence(item, candidate, distance):
+    """Summarize input signals, not model weights or calibrated probabilities."""
+    features, _ = extract_pair_features(item, candidate, distance)
+    return {
+        "ar": round(features[2] * 100),
+        "en": round(features[3] * 100),
+        "clean": round(features[4] * 100),
+        "type": features[9],
+    }
+
 
 def load_training_data() -> Tuple[Dict[str, Dict[str, Any]], List[Tuple], List[Tuple]]:
     """
@@ -442,7 +455,10 @@ def find_ml_candidate(
     X_mat = np.array(features_batch)
     probs = clf.predict_proba(X_mat)[:, 1]
 
-    best_idx = int(np.argmax(probs))
+    # Break equal model scores by type agreement, name similarity, then distance.
+    best_idx = max(range(len(probs)), key=lambda i: (
+        probs[i], features_batch[i][9], features_batch[i][5], -features_batch[i][0]
+    ))
     best_prob = float(probs[best_idx])
 
     if best_prob >= threshold:

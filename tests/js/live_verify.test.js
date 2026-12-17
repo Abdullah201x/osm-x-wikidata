@@ -58,7 +58,7 @@ describe('verifyItemLive', () => {
     const res = await LiveVerifier.verifyItemLive(item);
     expect(res.status).toBe('candidate');
     expect(res.ref).toBe('w2');
-    expect(res.candidates[0].matchedReason).toBe('Exact Arabic Name Match');
+    expect(res.candidates[0].evidence).toEqual(['arExact', 'within50', 'worshipType']);
     expect(res.candidates[0].score).toBeLessThanOrEqual(1);
   });
 
@@ -89,4 +89,18 @@ describe('verifyItemLive', () => {
     await expect(LiveVerifier.verifyItemLive(item)).rejects.toThrow(/did not respond/);
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+});
+
+it('keeps bilingual evidence, ranks type agreement and excludes conflicting links', async () => {
+  const node = (id, tags) => ({ type: 'node', id, lat: 24.7, lon: 46.7, tags });
+  vi.stubGlobal('fetch', vi.fn(async () => overpass([
+    node(1, { name: 'Al-Noor Mosque' }),
+    node(2, { name: 'Other', 'alt_name:ar': 'جامع النور', 'name:en': 'Al Noor', building: 'mosque' }),
+    node(3, { name: 'مسجد النور', wikidata: 'Q99' }),
+    { type: 'way', id: 4, tags: { name: 'مسجد النور' } },
+  ])));
+  const { candidates } = await LiveVerifier.verifyItemLive(item);
+  expect(candidates.map(c => c.ref)).toEqual(['n2', 'n1']);
+  expect(candidates[0].evidence).toEqual(['arExact', 'enPartial', 'within50', 'worshipType']);
+  expect(candidates[1].evidence).toContain('enExact');
 });
