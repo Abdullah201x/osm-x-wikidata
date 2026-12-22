@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-12-21T11:36:25Z",
+  "updated_at": "2026-12-22T11:01:20Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
-  "total_items": 93071,
-  "total_missing": 83236,
-  "total_candidates": 5937,
-  "total_linked": 3898,
+  "total_items": 92968,
+  "total_missing": 83099,
+  "total_candidates": 5968,
+  "total_linked": 3901,
   "countries": {
     "KW": {
       "name_en": "Kuwait",
@@ -55,20 +55,20 @@
       "name_ar": "الإمارات العربية المتحدة",
       "file": "ae.json",
       "counts": {
-        "total": 4490,
-        "missing": 2484,
+        "total": 4492,
+        "missing": 2486,
         "candidates": 783,
         "linked": 1223,
         "filtered_non_physical": 199
       },
       "reverse_counts": {
-        "total_tagged": 1525,
+        "total_tagged": 1524,
         "missing_backlink": 970,
         "missing_backlink_high": 520,
         "missing_backlink_medium": 320,
         "missing_backlink_low": 130,
         "broken_osm_tag": 44,
-        "conflict": 210,
+        "conflict": 208,
         "review_gap": 566
       }
     },
@@ -91,7 +91,7 @@
         "missing_backlink_low": 172,
         "broken_osm_tag": 0,
         "conflict": 45,
-        "review_gap": 449
+        "review_gap": 448
       }
     },
     "SA": {
@@ -99,21 +99,21 @@
       "name_ar": "المملكة العربية السعودية",
       "file": "sa.json",
       "counts": {
-        "total": 82703,
-        "missing": 76884,
-        "candidates": 4424,
-        "linked": 1395,
+        "total": 82598,
+        "missing": 76745,
+        "candidates": 4455,
+        "linked": 1398,
         "filtered_non_physical": 4276
       },
       "reverse_counts": {
-        "total_tagged": 3390,
+        "total_tagged": 3391,
         "missing_backlink": 1266,
         "missing_backlink_high": 232,
         "missing_backlink_medium": 641,
         "missing_backlink_low": 393,
         "broken_osm_tag": 57,
         "conflict": 909,
-        "review_gap": 608
+        "review_gap": 609
       }
     },
     "BH": {
@@ -147,15 +147,15 @@
     "missing_backlink_medium": 1563,
     "missing_backlink_low": 774,
     "broken_osm_tag": 118,
-    "conflict": 1237,
+    "conflict": 1235,
     "review_gap": 1801
   },
   "timings_s": {
-    "pbf_extract": 13.2,
-    "boundaries": 8.1,
-    "wikidata_sparql": 82.8,
-    "matching": 58.3,
-    "export": 0.5,
-    "reverse_qa": 53.0
+    "pbf_extract": 11.4,
+    "boundaries": 6.3,
+    "wikidata_sparql": 212.4,
+    "matching": 49.8,
+    "export": 0.4,
+    "reverse_qa": 60.5
   }
 }
