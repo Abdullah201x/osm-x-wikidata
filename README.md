@@ -123,7 +123,7 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 │   ├── test_country_boundaries.py # GCC polygon extraction & point-in-poly tests
 │   └── test_reverse_matcher.py    # Reverse QA classification & bucket tests
 ├── vendor/                   # Self-hosted frontend dependencies (Zero CDN)
-│   ├── fonts/                # Cairo, Outfit, Plus Jakarta Sans, JetBrains Mono
+│   ├── fonts/                # IBM Plex Sans Arabic, Overpass, Noto Kufi Arabic, JetBrains Mono, Cairo (fallback)
 │   ├── leaflet/              # Leaflet 1.9.4 CSS, JS & images
 │   └── markercluster/        # Leaflet.markercluster 1.4.1 CSS & JS
 ├── Dockerfile                # Multi-stage production web container (Brotli + Caddy)

@@ -20,22 +20,22 @@ colors:
   text-inverse: "#0f172a"
 typography:
   display:
-    fontFamily: "'Thmanyah Serif Display', 'Outfit', 'Cairo', sans-serif"
+    fontFamily: "'Overpass', 'Noto Kufi Arabic', 'Cairo', sans-serif"
     fontSize: "1.5rem"
     fontWeight: 700
     lineHeight: 1.2
   title:
-    fontFamily: "'Thmanyah Serif Display', 'Outfit', 'Cairo', sans-serif"
+    fontFamily: "'Overpass', 'Noto Kufi Arabic', 'Cairo', sans-serif"
     fontSize: "1.25rem"
     fontWeight: 700
     lineHeight: 1.3
   body:
-    fontFamily: "'Thmanyah Sans', 'Cairo', 'Plus Jakarta Sans', sans-serif"
+    fontFamily: "'IBM Plex Sans Arabic', 'Cairo', sans-serif"
     fontSize: "0.9375rem"
     fontWeight: 400
     lineHeight: 1.6
   label:
-    fontFamily: "'Thmanyah Sans', 'Cairo', 'Plus Jakarta Sans', sans-serif"
+    fontFamily: "'IBM Plex Sans Arabic', 'Cairo', sans-serif"
     fontSize: "0.8125rem"
     fontWeight: 600
     lineHeight: 1.4
@@ -105,8 +105,8 @@ The palette employs a deep midnight base with functional geospatial semantics:
 Arabic typography demands generous vertical rhythm and larger floor sizes than Latin text due to complex diacritics and compact baseline letterforms:
 
 - **Font Stacks:**
-  - Headings / Brand: `'Thmanyah Serif Display', 'Outfit', 'Cairo', sans-serif`
-  - Body & Controls: `'Thmanyah Sans', 'Cairo', 'Plus Jakarta Sans', sans-serif`
+  - Headings / Brand: `'Overpass', 'Noto Kufi Arabic', 'Cairo', sans-serif`
+  - Body & Controls: `'IBM Plex Sans Arabic', 'Cairo', sans-serif`
   - Identifiers & Coordinates: `'JetBrains Mono', monospace`
 - **Scale Rules:**
   - **Floor Size:** No content-bearing UI label or button may render below `11px` (`0.6875rem`). The standard micro-label baseline is `12px` (`0.75rem`).

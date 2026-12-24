@@ -15,6 +15,13 @@ def test_parse_csp_matches_the_production_caddyfile():
     assert "object-src 'none'" in csp
 
 
+def test_csp_allows_every_host_that_serves_place_photos():
+    # commons.wikimedia.org redirects thumbnails to thumb.wikimedia.org.
+    img_src = next(d for d in serve_ssl.parse_csp().split(";") if d.strip().startswith("img-src")).split()
+    for host in ("commons", "upload", "thumb"):
+        assert f"https://{host}.wikimedia.org" in img_src
+
+
 def test_parse_csp_fails_loudly_when_the_header_is_missing(tmp_path):
     caddyfile = tmp_path / "Caddyfile"
     caddyfile.write_text(":80 {\n  respond 200\n}\n", encoding="utf-8")
