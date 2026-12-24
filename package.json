@@ -11,7 +11,7 @@
     "smoke:fast": "playwright test --project=desktop"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "eslint": "^10.14.0",
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
