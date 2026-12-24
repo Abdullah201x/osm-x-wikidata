@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed: open fonts (2026-12-24)
+- Thmanyah is replaced by IBM Plex Sans Arabic (text), Overpass and Noto Kufi Arabic (headings), the fonts saudiosm.org uses. Thmanyah's licence does not allow hosting its font files.
+
 ### Changed: Rust PBF extractor hardening (2026-12-10)
 - Rust scan is 8-15 s vs 114-126 s for pyosmium on the 277 MB GCC extract, with identical output. A larger SQLite cache cut the DB write from 8.5 s to 3.2 s.
 - Fallback is safer: 30-minute subprocess timeout (`PBF_EXTRACTOR_RS_TIMEOUT`), undecodable output no longer crashes, and rows Rust committed before failing are cleared before the pyosmium rerun.

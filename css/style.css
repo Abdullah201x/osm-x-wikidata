@@ -1,5 +1,5 @@
 @import url('../vendor/fonts/fonts.css');
-@import url('../vendor/fonts/thmanyah/thmanyah.css');
+@import url('../vendor/fonts/open/open.css');
 
 :root {
   /* Palette: DESIGN.md is the source of truth. Channels exist so tints can
@@ -40,8 +40,8 @@
   --color-surface: rgba(255, 255, 255, 0.04);
   --color-surface-hover: rgba(255, 255, 255, 0.08);
 
-  --font-title: 'Thmanyah Serif Display', 'Outfit', 'Cairo', sans-serif;
-  --font-body: 'Thmanyah Sans', 'Cairo', 'Plus Jakarta Sans', sans-serif;
+  --font-title: 'Overpass', 'Noto Kufi Arabic', 'Cairo', sans-serif;
+  --font-body: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
   --space-xs: 4px;
