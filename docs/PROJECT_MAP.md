@@ -34,7 +34,8 @@ Concise index of where things live. Check here before searching the repository.
 - `validate_data.py`, `progress.py` - Dataset validation & progress tracking
 
 ## Frontend (`js/`, `css/`)
-- `css/style.css` - Design system & RTL/LTR layout styles
+- `css/signs.css`, `css/signs/` - Road signs shared with saudiosm.org (copied unchanged)
+- `css/style.css` - Layout & component styles, RTL/LTR
 - `js/app.js` - Main state controller & UI event bindings
 - `js/map.js` - Leaflet map & marker clustering
 - `js/import_access.js` - Client-side import gate (`/api/v1/me`)

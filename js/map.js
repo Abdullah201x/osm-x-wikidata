@@ -10,6 +10,28 @@ let basemapLayers = {};
 let activeMarker = null;
 let candidatesLayerGroup = null;
 
+/**
+ * Ring around a cluster number: the share of each status inside the cluster, in the
+ * colours of the map key. Geometry is in SVG attributes, so the strict CSP allows it.
+ */
+function clusterRing(markers) {
+  const counts = {};
+  for (const m of markers) counts[m.dotKey] = (counts[m.dotKey] || 0) + 1;
+  let start = 0;
+  const arcs = Object.keys(counts).sort().map((key) => {
+    const share = (counts[key] / markers.length) * 100;
+    const arc = `<circle class="ring--${key}" cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${share} ${100 - share}" stroke-dashoffset="${-start}"/>`;
+    start += share;
+    return arc;
+  });
+  return `<svg viewBox="0 0 40 40" aria-hidden="true">${arcs.join("")}</svg>`;
+}
+
+/** Markers are focusable buttons, so they need a name for screen readers. */
+function nameMarker(marker, name) {
+  marker.on("add", () => marker.getElement()?.setAttribute("aria-label", name));
+}
+
 const MapController = {
   init() {
     // Initial map centered on GCC / Riyadh
@@ -21,8 +43,10 @@ const MapController = {
       preferCanvas: true
     });
 
-    // Zoom control in top corner
-    L.control.zoom({ position: "topright" }).addTo(map);
+    L.control.zoom({ position: "topleft" }).addTo(map);
+
+    // The map gives up width while a place panel is open.
+    new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(map.getContainer());
 
     // Basemaps (keyless Esri tiles only; no volunteer-run OSM tile servers, and no
     // providers that need an API key). Label overlays keep names readable on every style.
@@ -61,8 +85,8 @@ const MapController = {
       ])
     };
 
-    // Default to streets
-    currentBasemap = basemapLayers.streets;
+    // Light by default: the data is the strongest colour on the map.
+    currentBasemap = basemapLayers.light;
     currentBasemap.addTo(map);
 
     // Marker cluster group
@@ -73,11 +97,11 @@ const MapController = {
       showCoverageOnHover: false,
       iconCreateFunction: (cluster) => {
         const count = cluster.getChildCount();
-        let sizeClass = count < 50 ? "small" : count < 500 ? "medium" : "large";
+        const size = count < 50 ? 34 : count < 500 ? 42 : 52;
         return L.divIcon({
-          html: `<div class="custom-cluster ${sizeClass}"><span>${count.toLocaleString()}</span></div>`,
+          html: `${clusterRing(cluster.getAllChildMarkers())}<span>${count.toLocaleString("en-US")}</span>`,
           className: "marker-cluster-custom",
-          iconSize: L.point(40, 40)
+          iconSize: L.point(size, size)
         });
       }
     });
@@ -94,7 +118,7 @@ const MapController = {
     });
   },
 
-  BASEMAP_ORDER: ["dark", "light", "streets", "topo", "satellite"],
+  BASEMAP_ORDER: ["light", "satellite", "streets", "topo", "dark"],
 
   switchBasemap(type) {
     if (basemapLayers[type] && currentBasemap !== basemapLayers[type]) {
@@ -116,7 +140,7 @@ const MapController = {
 
       // 1. Dashed connector line
       const line = L.polyline([targetCoords, [cand.lat, cand.lon]], {
-        color: "#f59e0b", // --color-candidate (DESIGN.md)
+        color: "#e07a00", // --candidate in css/style.css
         weight: 2.5,
         dashArray: "6, 6",
         opacity: 0.85,
@@ -139,6 +163,7 @@ const MapController = {
       });
 
       const candMarker = L.marker([cand.lat, cand.lon], { icon: candIcon });
+      nameMarker(candMarker, `${idx + 1}: ${cand.name || cand.ref}`);
       candMarker.bindTooltip(`<b>${escapeHtml(cand.name)}</b><br>OSM: <code>${escapeHtml(cand.ref)}</code> (${cand.distance_m}m)`, {
         direction: "top",
         offset: [0, -12],
@@ -187,17 +212,18 @@ const MapController = {
       const status = isLocal ? 2 : item[4];
       const name = item[5] || item[6] || qid;
 
-      // Lightweight dot icon. Its colour comes from the status class in
+      // Lightweight dot icon. Its colour comes from the dot class in
       // css/style.css (an inline style would need CSP style-src 'unsafe-inline').
       const icon = L.divIcon({
-        className: `poi-marker status-${status}`,
-        html: `<div class="marker-dot"></div>`,
+        className: "poi-marker",
+        html: `<div class="marker-dot dot--status-${status}"></div>`,
         iconSize: [16, 16],
         iconAnchor: [8, 8]
       });
 
       const marker = L.marker([lat, lon], { icon: icon });
       marker.itemData = item;
+      marker.dotKey = `status-${status}`;
 
       marker.on("click", () => {
         if (onSelectCallback) {
@@ -205,6 +231,7 @@ const MapController = {
         }
       });
 
+      nameMarker(marker, name);
       marker.bindTooltip(escapeHtml(name), {
         direction: "top",
         offset: [0, -8],
@@ -235,21 +262,21 @@ const MapController = {
         continue;
       }
 
-      let colorKey = item.kind;
-      if (item.kind === "missing_backlink" && item.subkind === "high_confidence") {
-        colorKey = "missing_backlink_high";
-      }
+      // A less certain back-link keeps its hue, in a lighter tone.
+      const lowConfidence = item.kind === "missing_backlink" && item.subkind !== "high_confidence";
+      const colorKey = lowConfidence ? "missing_backlink_low" : item.kind;
       const name = osm.name || osm.name_ar || wd.name_ar || wd.name_en || item.qid;
 
       const icon = L.divIcon({
-        className: `poi-marker reverse-marker kind-${item.kind} color-${colorKey}`,
-        html: `<div class="marker-dot"></div>`,
+        className: "poi-marker",
+        html: `<div class="marker-dot dot--${colorKey}"></div>`,
         iconSize: [16, 16],
         iconAnchor: [8, 8]
       });
 
       const marker = L.marker([lat, lon], { icon: icon });
       marker.itemData = item;
+      marker.dotKey = colorKey;
 
       marker.on("click", () => {
         if (onSelectCallback) {
@@ -257,6 +284,7 @@ const MapController = {
         }
       });
 
+      nameMarker(marker, name);
       marker.bindTooltip(escapeHtml(name), {
         direction: "top",
         offset: [0, -8],

@@ -205,10 +205,14 @@ function renderSummaryStats() {
     total = candidates + linked;
   }
 
-  document.getElementById("stat-total-val").innerText = total.toLocaleString();
-  document.getElementById("stat-missing-val").innerText = missing.toLocaleString();
-  document.getElementById("stat-candidates-val").innerText = candidates.toLocaleString();
-  document.getElementById("stat-linked-val").innerText = linked.toLocaleString();
+  document.getElementById("stat-total-val").innerText = total.toLocaleString("en-US");
+  document.getElementById("stat-missing-val").innerText = missing.toLocaleString("en-US");
+  document.getElementById("stat-candidates-val").innerText = candidates.toLocaleString("en-US");
+  document.getElementById("stat-linked-val").innerText = linked.toLocaleString("en-US");
+  const share = total ? Math.round((linked / total) * 100) : 0;
+  document.getElementById("linked-road")?.style.setProperty("--done", `${share}%`);
+  const shareLabel = document.getElementById("linked-share-label");
+  if (shareLabel) shareLabel.textContent = i18n("linkedShare", { n: share });
 
   if (viewportStatsEnabled) {
     scheduleViewportStats();
@@ -357,24 +361,31 @@ function renderReverseSummaryStats() {
   const candEl = document.getElementById("stat-candidates-val");
   const linkedEl = document.getElementById("stat-linked-val");
 
-  if (totalEl) totalEl.innerText = total.toLocaleString();
+  if (totalEl) totalEl.innerText = total.toLocaleString("en-US");
   if (missingEl) {
-    missingEl.innerText = backlinks.toLocaleString();
+    missingEl.innerText = backlinks.toLocaleString("en-US");
     const inViewEl = document.getElementById("stat-missing-inview");
     if (inViewEl) {
       if (counts.missing_backlink_high) {
         inViewEl.style.display = "inline-block";
-        inViewEl.innerText = `(${counts.missing_backlink_high.toLocaleString()} High)`;
+        inViewEl.innerText = `(${counts.missing_backlink_high.toLocaleString("en-US")} High)`;
       } else {
         inViewEl.style.display = "none";
       }
     }
   }
-  if (candEl) candEl.innerText = broken.toLocaleString();
-  if (linkedEl) linkedEl.innerText = conflicts.toLocaleString();
+  if (candEl) candEl.innerText = broken.toLocaleString("en-US");
+  if (linkedEl) linkedEl.innerText = conflicts.toLocaleString("en-US");
+  document.querySelectorAll("[data-kind-count]").forEach((el) => {
+    el.textContent = counts[el.dataset.kindCount]?.toLocaleString("en-US") ?? "";
+  });
 }
 
 function applyReverseFilters() {
+  // A shared link can set the kind too, so the key follows the filter, not the click.
+  document.querySelectorAll(".reverse-filter-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.kind === activeReverseKind);
+  });
   if (!loadedReverseDataset || !loadedReverseDataset.items) {
     filteredReverseItems = [];
     return;
@@ -424,7 +435,7 @@ function applyReverseFilters() {
   // Update visible count badge
   const visibleBadge = document.getElementById("visible-count");
   if (visibleBadge) {
-    visibleBadge.innerText = filteredReverseItems.length.toLocaleString();
+    visibleBadge.innerText = filteredReverseItems.length.toLocaleString("en-US");
   }
   updateWorkspaceChrome();
 
@@ -458,21 +469,17 @@ function selectReverseItem(item, marker = null, skipFly = false) {
   const t = TRANSLATIONS[currentLang];
 
   // Kind badge
-  let kindBadgeClass = "badge-kind-backlink";
   let kindLabel = t.kindMissingBacklink;
   if (item.kind === "broken_osm_tag") {
-    kindBadgeClass = "badge-kind-broken";
     kindLabel = t.kindBrokenTag;
   } else if (item.kind === "conflict") {
-    kindBadgeClass = "badge-kind-conflict";
     kindLabel = t.kindConflict;
   } else if (item.kind === "review_gap") {
-    kindBadgeClass = "badge-kind-review";
     kindLabel = t.kindReviewGap;
   }
 
   // Reasons HTML list
-  const reasonsListHtml = (item.reasons || []).map(r => `<li>✓ ${escapeHtml(r)}</li>`).join("");
+  const reasonsListHtml = (item.reasons || []).map(r => `<li>✓ <bdi>${escapeHtml(r)}</bdi></li>`).join("");
 
   // Suggested Action Box
   let actionHtml = "";
@@ -540,21 +547,20 @@ function selectReverseItem(item, marker = null, skipFly = false) {
   panel.innerHTML = `
     <div class="inspector-header">
       <div class="inspector-title-group">
-        <h3>${escapeHtml(osm.name || osm.name_ar || wd.name_ar || wd.name_en || qid)}</h3>
-        <div class="inspector-subtitle"><code>${escapeHtml(osmRef)}</code> ↔ <code>${escapeHtml(qid)}</code></div>
+        <h2>${escapeHtml(osm.name || osm.name_ar || wd.name_ar || wd.name_en || qid)}</h2>
       </div>
       <div class="status-badge-container">
-        <span class="badge ${kindBadgeClass}">${escapeHtml(kindLabel)}</span>
+        <span class="badge"><i class="dot dot--${escapeHtml(item.kind)}" aria-hidden="true"></i>${escapeHtml(kindLabel)}</span>
         ${copyLinkButtonHtml(t)}
       </div>
     </div>
+    ${linkPairHtml(qid, osmRef, item.kind === "missing_backlink" ? "backlink" : "broken")}
 
     <!-- Side by Side Details -->
     <div class="reverse-card-grid">
       <div class="reverse-elem-box">
-        <h5>${icon("map")} ${t.labelOsmElement}</h5>
+        <h3>${t.labelOsmElement}</h3>
         <table class="meta-table">
-          <tr><td>${t.lblOsmType}</td><td><a href="${osmUrl}" target="_blank" rel="noopener" class="qid-link"><code>${escapeHtml(fullOsmType)}/${osmId}</code> ↗</a></td></tr>
           ${osm.name ? `<tr><td>${t.lblName}</td><td><strong>${escapeHtml(osm.name)}</strong></td></tr>` : ""}
           ${osm.name_ar && osm.name_ar !== osm.name ? `<tr><td>${t.lblArabic}</td><td>${escapeHtml(osm.name_ar)}</td></tr>` : ""}
           ${osm.main_key ? `<tr><td>${t.lblTag}</td><td><code>${escapeHtml(osm.main_key)}=${escapeHtml(osm.main_val)}</code></td></tr>` : ""}
@@ -562,9 +568,8 @@ function selectReverseItem(item, marker = null, skipFly = false) {
       </div>
 
       <div class="reverse-elem-box">
-        <h5>${t.labelWdEntity}</h5>
+        <h3>${t.labelWdEntity}</h3>
         <table class="meta-table">
-          <tr><td>QID:</td><td><a href="${wdUrl}" target="_blank" rel="noopener" class="qid-link"><code>${escapeHtml(qid)}</code> ↗</a></td></tr>
           ${wd.name_ar ? `<tr><td>${t.lblArabic}</td><td><strong>${escapeHtml(wd.name_ar)}</strong></td></tr>` : ""}
           ${wd.name_en ? `<tr><td>${t.lblEnglish}</td><td>${escapeHtml(wd.name_en)}</td></tr>` : ""}
           ${wd.dist_m !== undefined && wd.dist_m !== null ? `<tr><td>${t.lblDistance}</td><td><code>${wd.dist_m}m</code></td></tr>` : ""}
@@ -574,7 +579,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
 
     <!-- Reasons & Matching -->
     <div class="reverse-reasons-wrap">
-      <h5>${icon("chart")} ${t.labelReasons} (${escapeHtml(i18n("confidencePct", { n: Math.round((item.confidence || 0) * 100) }))})</h5>
+      <h3>${t.labelReasons} (${escapeHtml(i18n("confidencePct", { n: Math.round((item.confidence || 0) * 100) }))})</h3>
       <ul class="reverse-reasons-list">
         ${reasonsListHtml || `<li>${t.noExtraNotes}</li>`}
       </ul>
@@ -587,7 +592,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
     <div class="inspector-section rv-external-links">
       <div class="rv-btn-row rv-btn-row--nowrap">
         <a href="${osmUrl}" target="_blank" rel="noopener" class="btn rv-btn rv-btn-ghost rv-link-btn">
-          ${icon("globe")} ${t.viewInOsm} ↗
+          ${t.viewInOsm} ↗
         </a>
         <a href="${wdUrl}" target="_blank" rel="noopener" class="btn rv-btn rv-btn-ghost rv-link-btn">
           ${t.viewInWikidata} ↗
@@ -818,7 +823,7 @@ function refreshReverseViewAfterPush() {
     panel.innerHTML = `
       <div class="empty-state done-state">
         <div class="empty-icon">${icon("check")}</div>
-        <h4>${escapeHtml(i18n("doneTitle"))}</h4>
+        <h2>${escapeHtml(i18n("doneTitle"))}</h2>
         <p>${escapeHtml(i18n("doneDesc"))}</p>
       </div>
     `;
@@ -884,8 +889,8 @@ function updateWorkspaceChrome() {
   const remainingEl = document.getElementById("review-remaining");
   if (remainingEl) {
     remainingEl.textContent = i18n("reviewRemaining", {
-      n: remaining.toLocaleString(),
-      shown: list.length.toLocaleString(),
+      n: remaining.toLocaleString("en-US"),
+      shown: list.length.toLocaleString("en-US"),
     });
   }
 
@@ -930,6 +935,15 @@ function setupRefinePanels() {
   if (nextBtn) nextBtn.addEventListener("click", () => stepItem(1));
 }
 
+/** Empties the place panel; CSS hides it while it is empty. "Next" continues from the same place. */
+function closeInspector() {
+  selectedItem = null;
+  window.selectedItem = null;
+  MapController.clearCandidatesFromMap();
+  document.getElementById("inspector-content")?.replaceChildren();
+  updateUrlHash();
+}
+
 async function switchMode(mode) {
   if (mode === currentMode) return;
   currentMode = mode;
@@ -938,9 +952,7 @@ async function switchMode(mode) {
     el.style.display = "none";
   });
   // Forward items are arrays and reverse items objects; a selection never carries across modes.
-  selectedItem = null;
-  window.selectedItem = null;
-  updateUrlHash();
+  closeInspector();
   ImportAccess.applyUI();
 
   const btnFwd = document.getElementById("btn-mode-forward");
@@ -1061,7 +1073,7 @@ function applyFilters() {
   // Update visible count badge
   const visibleBadge = document.getElementById("visible-count");
   if (visibleBadge) {
-    visibleBadge.innerText = filteredItems.length.toLocaleString();
+    visibleBadge.innerText = filteredItems.length.toLocaleString("en-US");
   }
   updateWorkspaceChrome();
 
@@ -1116,7 +1128,7 @@ function computeViewportStats() {
     if (!el) return;
     if (viewportStatsEnabled) {
       el.style.display = "inline-block";
-      el.innerText = `(${count.toLocaleString()} ${suffix})`;
+      el.innerText = `(${count.toLocaleString("en-US")} ${suffix})`;
     } else {
       el.style.display = "none";
     }
@@ -1175,13 +1187,13 @@ function selectItem(item, marker = null, skipFly = false) {
 
   const t = TRANSLATIONS[currentLang];
   const statusBadges = {
-    0: `<span class="badge badge-missing">${t.statusMissing}</span>`,
-    1: `<span class="badge badge-candidate">${t.statusCandidates}</span>`,
-    2: `<span class="badge badge-linked">${t.statusLinked}</span>`
+    0: `<span class="badge"><i class="dot dot--status-0" aria-hidden="true"></i>${t.statusMissing}</span>`,
+    1: `<span class="badge"><i class="dot dot--status-1" aria-hidden="true"></i>${t.statusCandidates}</span>`,
+    2: `<span class="badge"><i class="dot dot--status-2" aria-hidden="true"></i>${t.statusLinked}</span>`
   };
 
   const statusBadgeHtml = localVer 
-    ? `<span class="badge badge-linked">${t.liveFound} (${escapeHtml(localVer.osm_ref)})</span>`
+    ? `<span class="badge"><i class="dot dot--status-2" aria-hidden="true"></i>${t.liveFound}</span>`
     : statusBadges[effectiveStatus];
 
   let candHtml = "";
@@ -1207,10 +1219,10 @@ function selectItem(item, marker = null, skipFly = false) {
     candHtml = `
       <div class="candidate-box">
         <div class="candidate-box-head">
-          <strong>${icon("target")} ${escapeHtml(i18n("suggestedCandidate"))}</strong>
+          <h3>${escapeHtml(i18n("suggestedCandidate"))}</h3>
           ${confidenceBadge}
         </div>
-        <div class="cand-details">${escapeHtml(displayInfo)} (OSM ID: <code>${escapeHtml(effectiveOsmRef)}</code>)</div>
+        <div class="cand-details">${escapeHtml(displayInfo)}</div>
         ${signals.length ? `<div class="cand-details">${escapeHtml(signals.join(" · "))}</div>` : ""}
       </div>
     `;
@@ -1260,47 +1272,56 @@ function selectItem(item, marker = null, skipFly = false) {
     }
   }
 
-  // NSI External Research Suite
   const searchName = nameAr || nameEn || qid;
-  const researchSuiteHtml = `
-    <div class="inspector-section research-suite-card">
-      <h4>${icon("search")} ${t.researchTitle}</h4>
-      <div class="research-links-grid">
-        <a href="${MappingTools.getGoogleSearchUrl(searchName)}" target="_blank" rel="noopener" class="research-link-btn btn-google" title="Search Google">
-          ${icon("globe")} ${t.searchGoogle}
-        </a>
-        <a href="${MappingTools.getWikipediaSearchUrl(searchName)}" target="_blank" rel="noopener" class="research-link-btn btn-wikipedia" title="Search Wikipedia">
-          ${icon("book")} ${t.searchWikipedia}
-        </a>
-        <a href="${MappingTools.getWikidataSearchUrl(searchName)}" target="_blank" rel="noopener" class="research-link-btn btn-wikidata" title="Search Wikidata">
-          ${t.searchWikidata}
-        </a>
+  const researchHtml = `
+    <div class="inspector-section">
+      <h3>${t.researchTitle}</h3>
+      <div class="research-links">
+        <a href="${MappingTools.getGoogleSearchUrl(searchName)}" target="_blank" rel="noopener">${t.searchGoogle} ↗</a>
+        <a href="${MappingTools.getWikipediaSearchUrl(searchName)}" target="_blank" rel="noopener">${t.searchWikipedia} ↗</a>
+        <a href="${MappingTools.getWikidataSearchUrl(searchName)}" target="_blank" rel="noopener">${t.searchWikidata} ↗</a>
       </div>
     </div>
   `;
 
+  const isStaged = typeof BatchManager !== "undefined" && BatchManager.isStaged(qid);
+  const pairState = ["missing", "candidate", "linked"][effectiveStatus];
+
+  // Order: what it is, the evidence, the decision, then background and other tools.
   panel.innerHTML = `
     <div class="inspector-header">
       <div class="inspector-title-group">
-        <h3>${escapeHtml(nameAr || nameEn || qid)}</h3>
-        ${nameEn && nameAr ? `<div class="inspector-subtitle">${escapeHtml(nameEn)}</div>` : ""}
+        <h2>${escapeHtml(nameAr || nameEn || qid)}</h2>
+        ${nameEn && nameAr ? `<p class="inspector-subtitle" lang="en" dir="ltr">${escapeHtml(nameEn)}</p>` : ""}
       </div>
       <div class="status-badge-container">${statusBadgeHtml}${copyLinkButtonHtml(t)}</div>
     </div>
+    ${linkPairHtml(qid, effectiveStatus === 0 ? "" : effectiveOsmRef, pairState)}
 
     ${dissolvedHtml}
+    ${candHtml}
+
+    <div class="inspector-actions">
+      ${effectiveStatus === 1 ? `
+        <button id="btn-single-link-trigger" class="btn btn-direct-link" title="${t.linkSingleNow || 'Link Now (Single Changeset)'} - Shortcut: L">
+          ${t.linkSingleNow} <kbd>L</kbd>
+        </button>
+        <button id="btn-batch-toggle-trigger" class="btn ${isStaged ? 'btn-in-batch' : 'btn-add-batch'}" title="${t.batchQueueBtn}">
+          ${isStaged ? `✓ ${t.btnInBatch}` : t.btnAddToBatch}
+        </button>
+      ` : ""}
+      ${effectiveStatus === 0 && ImportAccess.canImport() ? `<button id="btn-josm-add-node" class="btn btn-direct-link">${t.btnJosmAddNode}</button>` : ""}
+      ${effectiveStatus === 2 ? `<button id="btn-wd-enrich-check" class="btn btn-wd-claim">${icon("search")} ${t.btnCheckEnrichWd}</button>` : ""}
+      <button id="btn-live-verify" class="btn btn-verify">${t.btnLiveVerify}</button>
+    </div>
+    <div id="live-verify-result" class="verify-feedback" role="status"></div>
+    <div id="wd-enrich-slot"></div>
+
     ${mediaHtml}
 
-    <!-- Metadata Section -->
     <div class="inspector-section">
-      <h4>${t.wdSection}</h4>
+      <h3>${t.wdSection}</h3>
       <table class="meta-table">
-        <tr>
-          <td>${t.labelQid}</td>
-          <td><a href="https://www.wikidata.org/wiki/${qid}" target="_blank" rel="noopener" class="qid-link"><code>${qid}</code> ↗</a></td>
-        </tr>
-        ${nameAr ? `<tr><td>${t.labelNameAr}</td><td><strong>${escapeHtml(nameAr)}</strong></td></tr>` : ""}
-        ${nameEn ? `<tr><td>${t.labelNameEn}</td><td>${escapeHtml(nameEn)}</td></tr>` : ""}
         ${p31 ? `<tr><td>${t.labelP31}</td><td>
           <div class="p31-cell">
             <span id="p31-label" class="p31-label${p31Entry ? "" : " loading"}" title="${escapeHtml(WikidataLabels.description(p31Entry, currentLang))}">${p31Entry ? escapeHtml(WikidataLabels.label(p31Entry, currentLang) || p31) : "…"}</span>
@@ -1311,45 +1332,30 @@ function selectItem(item, marker = null, skipFly = false) {
         ${websiteRow}
         ${socialRow}
       </table>
-      <div class="wd-actions">
-        ${wikiHtml}
-        <button id="btn-live-verify" class="btn btn-verify">${icon("bolt")} ${t.btnLiveVerify}</button>
-      </div>
-      <div id="live-verify-result" class="verify-feedback"></div>
+      ${wikiHtml}
     </div>
 
-    ${researchSuiteHtml}
-    ${candHtml}
-
-    <!-- Suggested OSM Tags -->
     <div class="inspector-section">
       <div class="section-title-row">
-        <h4>${t.tagProposalTitle}</h4>
-        <button id="btn-copy-tags" class="btn-copy" title="${t.btnCopyTags}">${icon("copy")} ${t.btnCopyTags}</button>
+        <h3>${t.tagProposalTitle}</h3>
+        <button id="btn-copy-tags" class="btn btn-copy" title="${t.btnCopyTags}">${icon("copy")} ${t.btnCopyTags}</button>
       </div>
-      <pre class="tags-code-block" id="tags-code">${escapeHtml(tagsLines)}</pre>
+      <pre class="tags-code-block" id="tags-code" dir="ltr" tabindex="0">${escapeHtml(tagsLines)}</pre>
     </div>
 
-    <!-- Power-User Action Bar (NSI Aligned) -->
-    <div class="inspector-actions">
-      ${effectiveStatus === 1 ? `
-        <button id="btn-single-link-trigger" class="btn btn-direct-link" title="${t.linkSingleNow || 'Link Now (Single Changeset)'} - Shortcut: L">
-          ${icon("bolt")} ${t.linkSingleNow} <kbd class="kbd-inline">L</kbd>
-        </button>
-        <button id="btn-batch-toggle-trigger" class="btn ${typeof BatchManager !== 'undefined' && BatchManager.isStaged(qid) ? 'btn-in-batch' : 'btn-add-batch'}" title="${t.batchQueueBtn}">
-          ${typeof BatchManager !== 'undefined' && BatchManager.isStaged(qid) ? `✓ ${t.btnInBatch}` : `${icon("plus")} ${t.btnAddToBatch}`}
-        </button>
-      ` : ""}
-      <button id="btn-josm-zoom" class="btn btn-josm" title="Shortcut: J">${icon("target")} ${t.btnJosmZoom} <kbd class="kbd-inline">J</kbd></button>
-      ${effectiveStatus === 1 ? `<button id="btn-josm-tags" class="btn btn-josm-action" title="Shortcut: T">${icon("tag")} ${t.btnJosmAddTags} <kbd class="kbd-inline">T</kbd></button>` : ""}
-      ${effectiveStatus === 0 && ImportAccess.canImport() ? `<button id="btn-josm-add-node" class="btn btn-josm-action">${icon("plus")} ${t.btnJosmAddNode}</button>` : ""}
-      <button id="btn-overpass-turbo" class="btn btn-overpass" title="Shortcut: O">${icon("bolt")} Overpass <kbd class="kbd-inline">O</kbd></button>
-      <a href="${MappingTools.getIdEditorUrl(lat, lon)}" target="_blank" rel="noopener" class="btn btn-id" title="Shortcut: I">${icon("edit")} ${t.btnEditId} <kbd class="kbd-inline">I</kbd></a>
-      <button id="btn-add-note" class="btn btn-note">${icon("edit")} ${t.btnAddNote}</button>
-      <button id="btn-copy-qs" class="btn btn-qs">${icon("bolt")} ${t.btnQuickStatements}</button>
-      ${effectiveStatus === 2 ? `<button id="btn-wd-enrich-check" class="btn btn-wd-claim">${icon("search")} ${t.btnCheckEnrichWd}</button>` : ""}
+    <div class="inspector-section">
+      <h3>${t.otherTools}</h3>
+      <div class="inspector-tools">
+        <button id="btn-josm-zoom" class="btn" title="Shortcut: J">${t.btnJosmZoom} <kbd>J</kbd></button>
+        ${effectiveStatus === 1 ? `<button id="btn-josm-tags" class="btn" title="Shortcut: T">${t.btnJosmAddTags} <kbd>T</kbd></button>` : ""}
+        <a href="${MappingTools.getIdEditorUrl(lat, lon)}" target="_blank" rel="noopener" class="btn btn-id" title="Shortcut: I">${t.btnEditId} <kbd>I</kbd></a>
+        <button id="btn-overpass-turbo" class="btn" title="Shortcut: O">Overpass <kbd>O</kbd></button>
+        <button id="btn-add-note" class="btn">${t.btnAddNote}</button>
+        <button id="btn-copy-qs" class="btn">${t.btnQuickStatements}</button>
+      </div>
     </div>
-    <div id="wd-enrich-slot"></div>
+
+    ${researchHtml}
   `;
 
   if (p31 && !p31Entry) {
@@ -1368,6 +1374,8 @@ function selectItem(item, marker = null, skipFly = false) {
 
   // Image lightbox click
   const thumb = panel.querySelector(".inspector-thumb");
+  // A photo that cannot load leaves no broken image behind.
+  thumb?.addEventListener("error", () => thumb.parentElement.remove());
   if (thumb && imageUrl) {
     thumb.onclick = () => openImageLightbox(imageUrl, nameAr || nameEn, qid);
   }
@@ -1886,9 +1894,11 @@ function setLanguage(lang) {
   // The data-i18n pass above resets the auth button to "login"; restore the real login/logout state
   updateAuthUI();
   renderDataFreshness();
+  if (summaryData) renderSummaryStats();
 
   if (selectedItem) {
-    selectItem(selectedItem);
+    const select = currentMode === "reverse" ? selectReverseItem : selectItem;
+    select(selectedItem, null, true);
   }
 }
 
@@ -2192,6 +2202,9 @@ function setupEventListeners() {
     });
   });
 
+  const btnCloseInspector = document.getElementById("btn-close-inspector");
+  if (btnCloseInspector) btnCloseInspector.onclick = closeInspector;
+
   // Shortcuts Modal
   const btnShortcuts = document.getElementById("btn-shortcuts-modal");
   const shortcutsModal = document.getElementById("shortcuts-modal");
@@ -2274,8 +2287,6 @@ function setupEventListeners() {
   // Reverse Kind Filter Buttons
   document.querySelectorAll(".reverse-filter-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".reverse-filter-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
       activeReverseKind = btn.getAttribute("data-kind") || "all";
       applyReverseFilters();
     });

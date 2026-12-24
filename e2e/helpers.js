@@ -54,10 +54,10 @@ export async function guardPage(page, baseURL) {
 }
 
 /** Opens the app in the given language/mode and waits until the dataset is on screen. */
-export async function openApp(page, { lang = 'ar', mode = 'forward', country = 'sa' } = {}) {
+export async function openApp(page, { lang = 'ar', mode = 'forward', country = 'sa', hash: extra = '' } = {}) {
   await page.addInitScript((l) => localStorage.setItem('osm_wd_lang', l), lang);
   const hash = mode === 'reverse' ? `#mode=reverse&country=${country}` : `#country=${country}`;
-  await page.goto(`/${hash}`);
+  await page.goto(`/${hash}${extra}`);
   await expect(page.locator('#visible-count')).toHaveText(/[1-9]/);
 }
 

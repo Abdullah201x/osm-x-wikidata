@@ -89,7 +89,7 @@ const ProgressChart = (() => {
       container.appendChild(p);
       return;
     }
-    const locale = lang === "ar" ? "ar-SA" : "en-US";
+    const locale = lang === "ar" ? "ar-SA-u-nu-latn" : "en-US";
     const fmt = (n) => Number(n).toLocaleString(locale);
 
     const table = document.createElement("table");

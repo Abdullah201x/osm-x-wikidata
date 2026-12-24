@@ -33,14 +33,14 @@ Unlike generic OSM editors (iD, JOSM) that require manual tag authoring from scr
 ## Capabilities and Constraints
 
 - **Stack**: Pure client-side static web application (HTML5, modern CSS3, vanilla JS loaded as ordered global `<script>` tags (no ES module imports), Leaflet, MarkerCluster). Dev tooling relies on ESLint, Vitest, and Playwright. Zero bundling step for production.
-- **Bilingual Core**: Primary layout is Arabic RTL (`dir="rtl"`, Cairo font), with full runtime toggle to English LTR (`dir="ltr"`).
+- **Bilingual Core**: Primary layout is Arabic RTL (`dir="rtl"`, IBM Plex Sans Arabic), with full runtime toggle to English LTR (`dir="ltr"`).
 - **Authentication**: Dual independent OAuth 2.0 sessions for OpenStreetMap and Wikidata with secure token management in client storage.
 - **Offline & Low-Bandwidth Consideration**: Caches regional GeoJSON boundaries and query responses where possible.
 
 ## Brand Commitments
 
 - **Tone**: Pragmatic, authoritative, GIS-grade, dependable, non-frivolous.
-- **Aesthetic**: Modern dark cartographic theme (dark slate/navy basemaps with high-contrast thematic status accents: cyan for linked, amber for candidates, rose for missing). Iconography is a single stroke-icon sprite, never emoji. `DESIGN.md` is the source of truth for tokens; `css/style.css` mirrors it.
+- **Aesthetic**: Road signs, shared with saudiosm.org and its other tools: light, bilingual, plain. Brown is this tool's colour. Icons are a single stroke-icon sprite, never emoji. `DESIGN.md` is the source of truth; `css/signs.css` comes from the saudiosm.org repository.
 - **Community Respect**: Emphasizes transparency, changeset comments with `#osm-wikidata-gcc`, explicit changelog diffs, and strict anti-vandalism safeguards.
 
 ## Evidence on Hand
@@ -61,7 +61,7 @@ Each principle is tied to a UX law so design decisions stay defensible (see `doc
 | Principle | Law it rests on | What it means on screen |
 |---|---|---|
 | Ground Truth Over Speed | Tesler's Law | The tool absorbs complexity (live diffs, distance, version checks) so the editor reviews rather than computes. Friction before a write is deliberate, never removed for speed. |
-| First-Class Arabic Typography | Aesthetic-Usability, Miller's Law | Text floor of 11px (12px for Arabic), no truncated labels; group data into labelled chunks. |
+| First-Class Arabic Typography | Aesthetic-Usability, Miller's Law | Text floor of 13px, no truncated labels; group data into labelled chunks. |
 | Calm Precision | Von Restorff Effect | Colour is reserved for status (missing / candidate / linked) so the one thing that needs attention stands out. No emoji, glows or idle animation. |
 | Honest Feedback | Doherty Threshold, Postel's Law | Every action shows progress within 400ms; every failure says what happened and what to do, in the active language. |
 | One task per workspace | Hick's Law | Forward linking and Reverse QA are separate workspaces; secondary filters sit behind a disclosure. |
@@ -69,6 +69,6 @@ Each principle is tied to a UX law so design decisions stay defensible (see `doc
 ## Accessibility & Inclusion
 
 - Adherence to WCAG 2.1 AA standards for all content-bearing and interactive elements.
-- Strict font size floor (minimum 12px for micro-labels; recommended 14px-16px for body and data cells).
-- Minimum 4.5:1 contrast ratio across dark surfaces for all actionable buttons and data indicators.
+- Strict font size floor (minimum 13px, except map attribution; 14px-16px for body and data cells).
+- Minimum 4.5:1 contrast ratio on every surface for all actionable buttons and data indicators.
 - Symmetrical support for keyboard navigation (shortcuts `B`, `H`, `Esc`) and assistive technology outlines.
