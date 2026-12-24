@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Map markers have names for screen readers, and Arabic dates and counts use Western digits.
 - `serve_ssl.py` refused connections when a browser loaded many files at once.
 
+### Fixed: place photos (2026-12-24)
+- Place photos did not load: Commons now redirects them to `thumb.wikimedia.org`, which the CSP `img-src` did not allow.
+
 ### Changed: open fonts (2026-12-24)
 - Thmanyah is replaced by IBM Plex Sans Arabic (text), Overpass and Noto Kufi Arabic (headings), the fonts saudiosm.org uses. Thmanyah's licence does not allow hosting its font files.
 
