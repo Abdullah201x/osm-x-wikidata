@@ -1,0 +1,29 @@
+[
+  {"id":"hospital-near-school","wikidata":{"cat":4,"p31":"Q16917","name_en":"Al Noor Hospital","name_ar":"مستشفى النور"},"osm":[
+    {"name_en":"Al Noor School","name_ar":"مدرسة النور","tag":["amenity","school"],"distance_m":5,"same_place":false},
+    {"name_en":"Al Noor Hospital","name_ar":"مستشفى النور","tag":["amenity","hospital"],"distance_m":65,"same_place":true}
+  ]},
+  {"id":"school-near-hospital","wikidata":{"cat":4,"p31":"Q3914","name_en":"Al Amal School","name_ar":"مدرسة الأمل"},"osm":[
+    {"name_en":"Al Amal Hospital","name_ar":"مستشفى الأمل","tag":["amenity","hospital"],"distance_m":10,"same_place":false}
+  ]},
+  {"id":"clinic-inside-hospital","wikidata":{"cat":4,"p31":"Q16917","name_en":"Al Waha Hospital","name_ar":"مستشفى الواحة"},"osm":[
+    {"name_en":"Al Waha Clinic","name_ar":"عيادة الواحة","tag":["amenity","clinic"],"distance_m":10,"same_place":false},
+    {"name_en":"Al Waha Hospital","name_ar":"مستشفى الواحة","tag":["healthcare","hospital"],"distance_m":30,"same_place":true}
+  ]},
+  {"id":"hospital-building","wikidata":{"cat":4,"p31":"Q16917","name_en":"Al Salam Hospital","name_ar":"مستشفى السلام"},"osm":[
+    {"name_en":"Al Salam Hospital","name_ar":"مستشفى السلام","tag":["building","hospital"],"distance_m":45,"same_place":true}
+  ]},
+  {"id":"school-english-only","wikidata":{"cat":4,"p31":"Q3914","name_en":"Al Bayan School","name_ar":"مدرسة البيان"},"osm":[
+    {"name_en":"Al Bayan School","tag":["amenity","school"],"distance_m":24,"same_place":true}
+  ]},
+  {"id":"school-number","wikidata":{"cat":4,"p31":"Q3914","name_en":"Primary School 12","name_ar":"المدرسة الابتدائية ١٢"},"osm":[
+    {"name_en":"Primary School 21","name_ar":"المدرسة الابتدائية ٢١","tag":["amenity","school"],"distance_m":10,"same_place":false},
+    {"name_en":"Primary School 12","name_ar":"المدرسة الابتدائية ١٢","tag":["amenity","school"],"distance_m":110,"same_place":true}
+  ]},
+  {"id":"mosque-alias","wikidata":{"cat":6,"p31":"Q32815","name_en":"Al Rahma Mosque","name_ar":"جامع الرحمة"},"osm":[
+    {"name_en":"Al Rahma Mosque","name_ar":"مسجد الرحمة","tag":["amenity","place_of_worship"],"distance_m":50,"same_place":true}
+  ]},
+  {"id":"school-unknown-class","wikidata":{"cat":4,"p31":"","name_en":"Al Nahda School","name_ar":"مدرسة النهضة"},"osm":[
+    {"name_en":"Al Nahda School","name_ar":"مدرسة النهضة","tag":["amenity","school"],"distance_m":22,"same_place":true}
+  ]}
+]
