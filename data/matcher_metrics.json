@@ -1,39 +1,39 @@
 {
   "version": 1,
-  "generated_at": "2026-11-06T18:57:53Z",
+  "generated_at": "2026-12-25T14:58:44Z",
   "method": "GroupKFold(n_splits=5) by QID; threshold 0.6; 3 negatives per positive from 0-400 m, similarity pre-filter 0.2",
   "threshold": 0.6,
   "data": {
-    "ground_truth_items": 2395,
-    "unreachable_items": 210,
-    "pairs": 4615,
-    "positives": 2185,
-    "negatives": 2430
+    "ground_truth_items": 2694,
+    "unreachable_items": 229,
+    "pairs": 5784,
+    "positives": 2465,
+    "negatives": 3319
   },
   "model": {
-    "roc_auc": 0.9586,
-    "precision": 0.9026,
-    "recall": 0.8947,
-    "f1": 0.8986,
-    "tp": 1955,
-    "fp": 211,
-    "fn": 230,
-    "precision_at_top1": 0.9621,
-    "recall_at_top1": 0.7954,
-    "picker_suggestions": 1980,
-    "picker_correct": 1905
+    "roc_auc": 0.9598,
+    "precision": 0.9013,
+    "recall": 0.8852,
+    "f1": 0.8932,
+    "tp": 2182,
+    "fp": 239,
+    "fn": 283,
+    "precision_at_top1": 0.944,
+    "recall_at_top1": 0.7762,
+    "picker_suggestions": 2215,
+    "picker_correct": 2091
   },
   "legacy_sampler": {
-    "roc_auc": 0.9483,
-    "precision": 0.8178,
-    "recall": 0.9616,
-    "f1": 0.8839,
-    "tp": 2101,
-    "fp": 468,
-    "fn": 84,
-    "precision_at_top1": 0.9499,
-    "recall_at_top1": 0.8392,
-    "picker_suggestions": 2116,
-    "picker_correct": 2010
+    "roc_auc": 0.9432,
+    "precision": 0.7842,
+    "recall": 0.9566,
+    "f1": 0.8618,
+    "tp": 2358,
+    "fp": 649,
+    "fn": 107,
+    "precision_at_top1": 0.9337,
+    "recall_at_top1": 0.8255,
+    "picker_suggestions": 2382,
+    "picker_correct": 2224
   }
 }
