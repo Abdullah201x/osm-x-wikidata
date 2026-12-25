@@ -129,6 +129,13 @@ describe('TagGenerator.wikipediaTag', () => {
       .toBe('ar:برج المملكة');
   });
 
+  it('falls back to the English title only when there is no Arabic article', () => {
+    expect(TagGenerator.wikipediaTag('', 'Al Khobar')).toBe('en:Al Khobar');
+    expect(TagGenerator.wikipediaTag('https://ar.wikipedia.org/wiki/%D8%A7%D9%84%D8%AE%D8%A8%D8%B1', 'Al Khobar'))
+      .toBe('ar:الخبر');
+    expect(TagGenerator.generateTags(tuple({ 15: 'Al Khobar' })).wikipedia).toBe('en:Al Khobar');
+  });
+
   it('returns null for empty input', () => {
     expect(TagGenerator.wikipediaTag('')).toBeNull();
     expect(TagGenerator.wikipediaTag(undefined)).toBeNull();

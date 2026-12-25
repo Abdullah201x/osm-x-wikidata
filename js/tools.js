@@ -178,6 +178,11 @@ const MappingTools = {
     return `https://www.google.com/search?q=${encodeURIComponent(name)}`;
   },
 
+  /** English Wikipedia article URL for a title, or "" when there is none. */
+  getEnglishWikipediaUrl(title) {
+    return title ? `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}` : "";
+  },
+
   getWikipediaSearchUrl(name) {
     return `https://www.google.com/search?q=${encodeURIComponent(name)}+site%3Awikipedia.org`;
   },
@@ -342,6 +347,7 @@ relation["wikidata"="${qid}"] {
           osm_ref: item[8] || "",
           cand_info: item[9] || "",
           wikipedia_ar: item[11] || "",
+          wikipedia_en: this.getEnglishWikipediaUrl(item[15]),
           instruction: `Review and map ${item[5] || item[6] || qid} in OpenStreetMap with tag wikidata=${qid}`
         }
       };
@@ -363,7 +369,7 @@ relation["wikidata"="${qid}"] {
    * Exports filtered items as CSV.
    */
   exportCsv(items, countryCode) {
-    const headers = ["QID", "Latitude", "Longitude", "Category_ID", "Status_Code", "Name_AR", "Name_EN", "P31", "OSM_Ref", "Candidate_Info", "Wikipedia_AR", "Website", "Dissolved"];
+    const headers = ["QID", "Latitude", "Longitude", "Category_ID", "Status_Code", "Name_AR", "Name_EN", "P31", "OSM_Ref", "Candidate_Info", "Wikipedia_AR", "Website", "Dissolved", "Wikipedia_EN"];
     const rows = [headers.join(",")];
 
     for (let it of items) {
@@ -380,7 +386,8 @@ relation["wikidata"="${qid}"] {
         `"${(it[9] || '').replace(/"/g, '""')}"`,
         `"${(it[11] || '').replace(/"/g, '""')}"`,
         `"${(it[12] || '').replace(/"/g, '""')}"`,
-        it[13] || ""
+        it[13] || "",
+        `"${this.getEnglishWikipediaUrl(it[15])}"`
       ];
       rows.push(row.join(","));
     }

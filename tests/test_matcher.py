@@ -156,6 +156,7 @@ def test_matcher_15_tuple_layout(test_osm_db):
             "name_en": "Bahrain Museum",
             "image": "http://commons/img.jpg",
             "wikipedia_ar": "متحف_البحرين",
+            "wikipedia_en": "https://en.wikipedia.org/wiki/Bahrain_National_Museum_%28Manama%29",
             "website": "https://museum.bh",
             "dissolved": "",
             "twitter": "museum_bh"
@@ -183,3 +184,6 @@ def test_matcher_15_tuple_layout(test_osm_db):
     assert t[12] == "https://museum.bh"    # [12] website
     assert t[13] == ""                     # [13] dissolved
     assert t[14] == "museum_bh||"          # [14] social_pipe
+
+    # The English article title is stored beside the rows, not in them
+    assert result["wikipedia_en"] == {"Q555": "Bahrain National Museum (Manama)"}

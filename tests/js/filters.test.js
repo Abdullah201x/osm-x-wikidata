@@ -67,6 +67,8 @@ describe('applyFilters', () => {
 
   it('has-Wikipedia and has-photo filters', () => {
     expect(run({ filterHasWiki: true })).toEqual([1, 4]);
+    const englishOnly = [...DATA[2], '', '', '', 'Orient Hotel'];
+    expect(run({ filterHasWiki: true, loadedDataset: { items: [englishOnly, DATA[4]] } })).toEqual([3]);
     expect(run({ filterHasPhoto: true })).toEqual([2, 4]);
     expect(run({ filterHasWiki: true, filterHasPhoto: true })).toEqual([4]);
   });

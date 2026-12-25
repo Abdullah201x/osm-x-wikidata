@@ -94,6 +94,24 @@ describe('CSV export', () => {
   });
 });
 
+describe('English Wikipedia links in exports', () => {
+  const item = [...items[1], '', "King Sa'ud & Sons / Fort?"];
+  const url = "https://en.wikipedia.org/wiki/King_Sa'ud_%26_Sons_%2F_Fort%3F";
+
+  it('adds the article URL as the last CSV column', () => {
+    MappingTools.exportCsv([item, items[0]], 'SA');
+    const lines = download.mock.calls[0][1].split('\n');
+    expect(lines[0].endsWith(',Dissolved,Wikipedia_EN')).toBe(true);
+    expect(lines[1].endsWith(`,1950,"${url}"`)).toBe(true);
+    expect(lines[2].endsWith(',""')).toBe(true);
+  });
+
+  it('adds wikipedia_en to MapRoulette tasks', () => {
+    MappingTools.exportMapRoulette([item], 'SA');
+    expect(JSON.parse(download.mock.calls[0][1]).features[0].properties.wikipedia_en).toBe(url);
+  });
+});
+
 describe('MapRoulette export', () => {
   const run = () => {
     MappingTools.exportMapRoulette(items, 'SA');

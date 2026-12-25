@@ -34,6 +34,9 @@ def derive_linkable(data: Dict[str, Any]) -> Dict[str, Any]:
     out = {k: v for k, v in data.items() if k not in ("items", "counts")}
     out["counts"] = counts
     out["items"] = items
+    if "wikipedia_en" in data:
+        kept = {f"Q{it[0]}" for it in items}
+        out["wikipedia_en"] = {q: title for q, title in data["wikipedia_en"].items() if q in kept}
     return out
 
 

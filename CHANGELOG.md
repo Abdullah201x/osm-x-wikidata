@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added: English Wikipedia articles (2026-12-25)
+- The place panel links to the English article as well as the Arabic one, and "Has Wikipedia" counts both.
+- Suggested tags use `wikipedia=en:<Title>` when a place has no Arabic article. An existing `wikipedia` tag in OSM is never replaced.
+- CSV and MapRoulette exports include the English article URL.
+- Datasets carry a `wikipedia_en` lookup (QID to title) beside the unchanged 15-field rows. It fills in at the next data refresh.
+
 ### Changed: road sign design (2026-12-24)
 - New light look shared with saudiosm.org and its other tools: `css/signs.css` holds the shared signs, `css/style.css` is rewritten, and `DESIGN.md` describes the rules.
 - The side panel and place panel sit beside the map instead of over it. The place panel appears only for a selected place and has a close button. On phones the map stays in view above the panel.

@@ -9,11 +9,18 @@ Applies Machine Learning candidate conflation and filters non-physical entities.
 """
 
 import sqlite3
+from urllib.parse import unquote
 from typing import Dict, List, Any, Tuple
 from pipeline.config import GCC_COUNTRIES
 from pipeline.pbf_extractor import OSM_CACHE_DB
 from pipeline.physicality_filter import is_physical_mappable
 from pipeline.ml_matcher import load_or_train_matcher, find_ml_candidate, match_evidence
+
+def article_title(url: str) -> str:
+    """Human title of a Wikipedia article URL ('.../wiki/Al_Khobar' -> 'Al Khobar'), or ''."""
+    _, found, slug = url.partition("/wiki/")
+    return unquote(slug).replace("_", " ").strip() if found else ""
+
 
 def match_country_items(country_code: str, wd_items: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
@@ -61,6 +68,7 @@ def match_country_items(country_code: str, wd_items: List[Dict[str, Any]]) -> Di
 
     compiled_items = []
     evidence = {}
+    wikipedia_en = {}  # qid -> English article title; kept beside the rows, whose 15 slots are a fixed contract
     counts = {
         "total": 0,
         "missing": 0,
@@ -131,6 +139,10 @@ def match_country_items(country_code: str, wd_items: List[Dict[str, Any]]) -> Di
         facebook = item.get("facebook", "")
         social_pipe = f"{twitter}|{instagram}|{facebook}" if (twitter or instagram or facebook) else ""
 
+        en_title = article_title(item.get("wikipedia_en", ""))
+        if en_title:
+            wikipedia_en[qid] = en_title
+
         compiled_items.append([
             qid_num,
             lat,
@@ -160,5 +172,6 @@ def match_country_items(country_code: str, wd_items: List[Dict[str, Any]]) -> Di
         "zoom": c_info["default_zoom"],
         "counts": counts,
         "match_evidence": evidence,
+        "wikipedia_en": wikipedia_en,
         "items": compiled_items
     }

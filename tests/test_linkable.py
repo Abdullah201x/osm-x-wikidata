@@ -37,6 +37,11 @@ def test_derive_drops_missing_items_and_counts(full):
     assert "missing" not in out["counts"]
 
 
+def test_derive_keeps_english_titles_of_linkable_items_only(full):
+    full["wikipedia_en"] = {"Q1": "Missing place", "Q3": "Linked place"}
+    assert derive_linkable(full)["wikipedia_en"] == {"Q3": "Linked place"}
+
+
 def test_derive_keeps_envelope_and_does_not_mutate_input(full):
     before = copy.deepcopy(full)
     out = derive_linkable(full)
