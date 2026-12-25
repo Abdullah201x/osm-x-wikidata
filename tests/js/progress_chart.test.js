@@ -71,7 +71,7 @@ describe('ProgressChart.render', () => {
   it('uses Arabic country names and digits in Arabic', () => {
     ProgressChart.render(el, ROWS, { t: TRANSLATIONS.ar, lang: 'ar', countries: COUNTRIES });
     expect(el.querySelector('tr[data-cc="sa"] .progress-country').textContent).toBe('السعودية');
-    expect(el.querySelector('tr[data-cc="sa"] [data-field="linked"] .progress-val').textContent).toBe((125).toLocaleString('ar-SA'));
+    expect(el.querySelector('tr[data-cc="sa"] [data-field="linked"] .progress-val').textContent).toBe('125');
   });
 
   it('shows an empty note without rows', () => {

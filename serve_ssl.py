@@ -111,6 +111,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_error(405)
 
 
+class Server(http.server.ThreadingHTTPServer):
+    # The default backlog of 5 refuses connections when a browser loads every script at once.
+    request_queue_size = 64
+
+
 def run(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--port', type=int, default=8000)
@@ -124,7 +129,7 @@ def run(argv=None):
     Handler.api_url = args.api
     Handler.quiet = args.quiet
 
-    httpd = http.server.ThreadingHTTPServer(('localhost', args.port), Handler)
+    httpd = Server(('localhost', args.port), Handler)
 
     scheme = 'http'
     if not args.http:

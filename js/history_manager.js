@@ -83,7 +83,7 @@ const HistoryManager = {
     const fill = (tpl, values) => String(tpl || "").replace(/\{(\w+)\}/g, (m, k) => (k in values ? values[k] : m));
 
     const todayEl = document.getElementById("history-pace-today-val");
-    if (todayEl) todayEl.textContent = pace.today.total.toLocaleString();
+    if (todayEl) todayEl.textContent = pace.today.total.toLocaleString("en-US");
     const breakdown = document.getElementById("history-pace-breakdown");
     if (breakdown) {
       breakdown.textContent = fill(t.histPaceBreakdown, {
@@ -106,7 +106,7 @@ const HistoryManager = {
     const max = Math.max(1, ...pace.days.map((d) => d.total));
     svg.textContent = "";
     svg.setAttribute("viewBox", `0 0 ${W * pace.days.length} ${H}`);
-    const locale = window.currentLang === "ar" ? "ar-SA" : "en-US";
+    const locale = window.currentLang === "ar" ? "ar-SA-u-nu-latn" : "en-US";
     pace.days.forEach((day, i) => {
       const h = day.total === 0 ? 1 : Math.max(3, Math.round((day.total / max) * (H - 2)));
       const rect = document.createElementNS(NS, "rect");
@@ -188,19 +188,19 @@ const HistoryManager = {
 
   renderWikidataKpis(wdHistory) {
     const csCountEl = document.getElementById("history-kpi-changesets");
-    if (csCountEl) csCountEl.innerText = wdHistory.length.toLocaleString();
+    if (csCountEl) csCountEl.innerText = wdHistory.length.toLocaleString("en-US");
 
     const elemCountEl = document.getElementById("history-kpi-elements");
-    if (elemCountEl) elemCountEl.innerText = wdHistory.length.toLocaleString();
+    if (elemCountEl) elemCountEl.innerText = wdHistory.length.toLocaleString("en-US");
 
     const batchCountEl = document.getElementById("history-kpi-batch");
     if (batchCountEl) {
       const uniqueBatches = new Set(wdHistory.map(h => h.batchId)).size;
-      batchCountEl.innerText = `${uniqueBatches} (Batches)`;
+      batchCountEl.innerText = uniqueBatches.toLocaleString("en-US");
     }
 
     const singleCountEl = document.getElementById("history-kpi-single");
-    if (singleCountEl) singleCountEl.innerText = `${wdHistory.length} (Statements)`;
+    if (singleCountEl) singleCountEl.innerText = wdHistory.length.toLocaleString("en-US");
   },
 
   renderWikidataList(wdHistory) {
@@ -230,7 +230,7 @@ const HistoryManager = {
 
     container.innerHTML = filtered.map(it => {
       const date = new Date(it.timestamp);
-      const formattedDate = date.toLocaleDateString(window.currentLang === "ar" ? "ar-SA" : "en-US", {
+      const formattedDate = date.toLocaleDateString(window.currentLang === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
         year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
       });
 
@@ -275,7 +275,6 @@ const HistoryManager = {
   },
 
   renderKpis(history) {
-    const t = TRANSLATIONS[window.currentLang || "ar"];
     let totalChangesets = history.length;
     let totalElements = 0;
     let batchCount = 0;
@@ -295,16 +294,16 @@ const HistoryManager = {
     });
 
     const csCountEl = document.getElementById("history-kpi-changesets");
-    if (csCountEl) csCountEl.innerText = totalChangesets.toLocaleString();
+    if (csCountEl) csCountEl.innerText = totalChangesets.toLocaleString("en-US");
 
     const elemCountEl = document.getElementById("history-kpi-elements");
-    if (elemCountEl) elemCountEl.innerText = totalElements.toLocaleString();
+    if (elemCountEl) elemCountEl.innerText = totalElements.toLocaleString("en-US");
 
     const batchCountEl = document.getElementById("history-kpi-batch");
-    if (batchCountEl) batchCountEl.innerText = `${batchCount} (${t.statBatchChangesets || 'Batch'})`;
+    if (batchCountEl) batchCountEl.innerText = batchCount.toLocaleString("en-US");
 
     const singleCountEl = document.getElementById("history-kpi-single");
-    if (singleCountEl) singleCountEl.innerText = `${singleCount} (${t.statSingleChangesets || 'Single'})`;
+    if (singleCountEl) singleCountEl.innerText = singleCount.toLocaleString("en-US");
   },
 
   renderList(history) {
@@ -344,7 +343,7 @@ const HistoryManager = {
 
     container.innerHTML = filtered.map((cs) => {
       const date = new Date(cs.timestamp);
-      const formattedDate = date.toLocaleDateString(window.currentLang === "ar" ? "ar-SA" : "en-US", {
+      const formattedDate = date.toLocaleDateString(window.currentLang === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
         year: "numeric",
         month: "short",
         day: "numeric",

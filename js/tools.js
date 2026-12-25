@@ -41,6 +41,25 @@ function icon(name) {
   return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 }
 
+/**
+ * The two IDs as route shields with the link between them drawn as a road.
+ * state: "linked" (solid road) | "candidate", "backlink" (dashed) | "missing" (no OSM element) | "broken".
+ * The road only repeats the status badge, so it is hidden from screen readers.
+ */
+function linkPairHtml(qid, osmRef, state) {
+  const ref = osmRef ? OsmAuth.parseOsmRef(osmRef) : null;
+  const shield = (href, text) =>
+    `<a class="sign-shield" href="${href}" target="_blank" rel="noopener" dir="ltr">${escapeHtml(text)}</a>`;
+  return `
+    <div class="link-pair link-pair--${state}">
+      ${shield(`https://www.wikidata.org/wiki/${escapeHtml(qid)}`, qid)}
+      <span class="link-pair-road" aria-hidden="true"></span>
+      ${ref ? shield(`https://www.openstreetmap.org/${ref.type}/${ref.id}`, `${ref.type}/${ref.id}`)
+            : `<span class="sign-shield sign-shield--empty" dir="ltr">OSM</span>`}
+    </div>`;
+}
+
+window.linkPairHtml = linkPairHtml;
 window.escapeHtml = escapeHtml;
 window.icon = icon;
 window.safeUrl = safeUrl;
@@ -170,7 +189,7 @@ const MappingTools = {
   /**
    * Generates NSI-style interactive Overpass Turbo query with 3-color MapCSS:
    * Red (missing): Features matching name in OSM
-   * Amber (candidate): Features matching the category tag in OSM without wikidata link
+   * Orange (candidate): Features matching the category tag in OSM without wikidata link
    * Green (linked): Features correctly linked with wikidata=Q...
    */
   generateOverpassQuery(item, tags) {
@@ -207,22 +226,22 @@ out skel qt;
 
 {{style:
 node, way, relation {
-  color: #f43f5e;
-  fill-color: #f43f5e;
+  color: #c8102e;
+  fill-color: #c8102e;
   fill-opacity: 0.3;
 }
 node["${mainK}"="${mainV}"],
 way["${mainK}"="${mainV}"],
 relation["${mainK}"="${mainV}"] {
-  color: #f59e0b;
-  fill-color: #f59e0b;
+  color: #e07a00;
+  fill-color: #e07a00;
   fill-opacity: 0.4;
 }
 node["wikidata"="${qid}"],
 way["wikidata"="${qid}"],
 relation["wikidata"="${qid}"] {
-  color: #10b981;
-  fill-color: #10b981;
+  color: #74452a;
+  fill-color: #74452a;
   fill-opacity: 0.6;
 }
 }}`;

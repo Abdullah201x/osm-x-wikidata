@@ -108,6 +108,42 @@ test.describe('interactions', () => {
     await expect(page.locator('#country-select')).toHaveValue('bh');
   });
 
+  test('the place panel opens on a selection and closes with its button', async ({ page, baseURL }) => {
+    await guardPage(page, baseURL);
+    await openApp(page, { lang: 'en' });
+    await expect(page.locator('#inspector-drawer')).toBeHidden();
+
+    await page.locator('#btn-review-next').click();
+    await expect(page.locator('#inspector-drawer')).toBeVisible();
+    await expect(page.locator('#inspector-content .link-pair .sign-shield')).toHaveCount(2);
+    await expect(page).toHaveURL(/Q\d+/);
+
+    await page.locator('#btn-close-inspector').click();
+    await expect(page.locator('#inspector-drawer')).toBeHidden();
+    await expect(page).not.toHaveURL(/Q\d+/);
+  });
+
+  // Regression: switching language passed the reverse item to the forward panel, which threw.
+  test('switching language keeps the selected Reverse QA item open', async ({ page, baseURL }) => {
+    test.skip(test.info().project.name === 'mobile', 'the place panel covers the language button on phones');
+    const guard = await guardPage(page, baseURL);
+    await openApp(page, { lang: 'en', mode: 'reverse' });
+    await page.locator('#btn-review-next').click();
+    const shields = page.locator('#inspector-content .link-pair .sign-shield');
+    const before = await shields.allInnerTexts();
+
+    await page.locator('#btn-toggle-lang').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+    expect(await shields.allInnerTexts()).toEqual(before);
+    expect(guard.seen.pageErrors).toEqual([]);
+  });
+
+  test('a link that filters Reverse QA highlights that row of the key', async ({ page, baseURL }) => {
+    await guardPage(page, baseURL);
+    await openApp(page, { lang: 'en', mode: 'reverse', hash: '&kind=broken_osm_tag' });
+    await expect(page.locator('.reverse-filter-btn.active')).toHaveAttribute('data-kind', 'broken_osm_tag');
+  });
+
   test('Escape and ? shortcuts work from the keyboard', async ({ page, baseURL }) => {
     await guardPage(page, baseURL);
     await openApp(page, { lang: 'en' });
@@ -123,7 +159,10 @@ test.describe('interactions', () => {
     await openApp(page, { lang: 'en' });
 
     for (const cc of ['ae', 'kw', 'qa', 'om', 'bh', 'sa']) {
+      // Wait for the download: the app cancels it when the country changes again.
+      const loaded = page.waitForEvent('requestfinished', (r) => r.url().includes(`/data/${cc}_linkable.json`));
       await page.locator('#country-select').selectOption(cc);
+      await loaded;
       await expect(page).toHaveURL(new RegExp(`country=${cc}`));
       await expect(page.locator('#visible-count')).toHaveText(/[1-9]/);
     }

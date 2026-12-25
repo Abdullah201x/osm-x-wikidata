@@ -86,7 +86,9 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 │   ├── Dockerfile            # Pinned python:3.12-slim non-root container
 │   └── requirements.txt      # Backend Python dependencies
 ├── css/
-│   └── style.css             # Dark glassmorphic design system
+│   ├── signs.css             # Road signs shared with saudiosm.org (copied unchanged)
+│   ├── signs/                # Status signs (SVG)
+│   └── style.css             # Layout and components (rules in DESIGN.md)
 ├── data/                     # Published datasets (committed to git)
 │   ├── summary.json          # Overall stats, reverse counts & UTC updated_at
 │   ├── {sa,ae,kw,qa,bh,om}.json          # Forward conflation 15-tuple datasets

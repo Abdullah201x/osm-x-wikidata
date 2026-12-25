@@ -24,7 +24,9 @@ test.describe('CSP styles (no unsafe-inline)', () => {
       await expect(row).toHaveCSS('display', 'flex');
       if (target === 'osm') {
         await expect(card).toHaveClass(/reverse-action-card--osm/);
-        await expect(card.locator('.reverse-action-header')).toHaveCSS('color', 'rgb(244, 63, 94)');
+        // The red "needs fixing" sign comes from css/signs/, so it also proves the CSP allows it.
+        const sign = await card.locator('.reverse-action-header').evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
+        expect(sign).toContain('css/signs/needs-fixing.svg');
       }
     }
     await expect(page.locator('#inspector-content .rv-external-links .rv-btn-row')).toHaveCSS('display', 'flex');
@@ -59,7 +61,7 @@ test.describe('CSP styles (no unsafe-inline)', () => {
     const dot = page.locator('.poi-marker .marker-dot').first();
     await expect(dot).toBeAttached();
     const bg = await dot.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(bg).not.toBe('rgb(153, 153, 153)');
+    expect(bg).not.toBe('rgba(0, 0, 0, 0)');
 
     expect(guard.seen.pageErrors).toEqual([]);
     expect(await guard.collectCsp()).toEqual([]);
