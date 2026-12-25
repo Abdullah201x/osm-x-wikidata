@@ -57,6 +57,23 @@ ACCESSORY_TAGS = {
     ('aeroway', 'helipad'): 'Q502074',
 }
 
+# These P31 classes are explicitly classified in pipeline/config.py.
+EDUCATION_CLASSES = frozenset({"Q3914", "Q3918"})
+HOSPITAL_CLASS = "Q16917"
+EDUCATION_AMENITIES = frozenset({"school", "university", "college", "kindergarten"})
+HEALTHCARE_FACILITIES = frozenset({"hospital", "clinic", "doctors", "pharmacy"})
+NON_HOSPITAL_HEALTHCARE = HEALTHCARE_FACILITIES - {"hospital"}
+
+
+def has_facility_type_conflict(p31: str, main_key: str, main_value: str) -> bool:
+    """Reject explicit facility conflicts while allowing generic or missing tags."""
+    is_education = main_key == "amenity" and main_value in EDUCATION_AMENITIES
+    is_healthcare = main_key in ("amenity", "healthcare")
+    if p31 == HOSPITAL_CLASS:
+        return is_education or (is_healthcare and main_value in NON_HOSPITAL_HEALTHCARE)
+    return p31 in EDUCATION_CLASSES and is_healthcare and main_value in HEALTHCARE_FACILITIES
+
+
 def compute_category_compatibility(cat_id: int, p31: str, main_k: str, main_v: str) -> float:
     """
     Computes compatibility score between Wikidata entity class/category and OSM primary tag.
@@ -267,12 +284,12 @@ def build_training_pairs(
         QID whose name is similar (sim >= HARD_NEG_SIM), e.g. another branch;
       - then random elements from the same 0-400 m pool (no 10 m floor, so
         distance is not a free label: positives and negatives share the range).
-    Pairs below `min_sim` are dropped on both sides: find_ml_candidate() never
-    scores them, so the model should not spend capacity on them either.
+    Pairs below `min_sim` or with an explicit facility type conflict are dropped
+    on both sides, matching the filters in find_ml_candidate().
 
     For the candidate-picker evaluation every positive also gets its full
     production pool: the true element plus every untagged candidate within
-    MAX_DIST_M and >= min_sim, as find_ml_candidate() would see it.
+    MAX_DIST_M that passes both filters, as find_ml_candidate() would see it.
 
     Returns {X, y, groups, pools, n_positive_raw, n_unreachable}
       X: feature rows, y: labels, groups: QID per row (for GroupKFold)
@@ -299,6 +316,10 @@ def build_training_pairs(
         if dist > MAX_DIST_M:
             continue
         n_positive_raw += 1
+        p31 = wd_item.get("p31", "")
+        if has_facility_type_conflict(p31, true_cand[7], true_cand[8]):
+            n_unreachable += 1
+            continue
         pos_feats, pos_sim = extract_pair_features(wd_item, true_cand, dist)
         if pos_sim < min_sim:
             n_unreachable += 1  # production would never score this pair
@@ -307,6 +328,8 @@ def build_training_pairs(
         # Untagged candidates: the production pool and the random-negative pool.
         cand_scored = []
         for c in _nearby(cand_grid, wd_item['lat'], wd_item['lon']):
+            if has_facility_type_conflict(p31, c[7], c[8]):
+                continue
             d = lat_lon_distance_m(wd_item['lat'], wd_item['lon'], c[2], c[3])
             if d > MAX_DIST_M:
                 continue
@@ -323,6 +346,8 @@ def build_training_pairs(
             if d > MAX_DIST_M:
                 continue
             o_cand = (o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9])
+            if has_facility_type_conflict(p31, o_cand[7], o_cand[8]):
+                continue
             feats, sim = extract_pair_features(wd_item, o_cand, d)
             if sim >= min_sim:
                 other_linked.append((feats, sim))
@@ -454,6 +479,7 @@ def find_ml_candidate(
 
     wd_lat = wd_item["lat"]
     wd_lon = wd_item["lon"]
+    p31 = wd_item.get("p31", "")
 
     # Filter candidate features within 400m
     valid_cands = []
@@ -461,6 +487,8 @@ def find_ml_candidate(
     distances = []
 
     for c in nearby_cands:
+        if has_facility_type_conflict(p31, c[7], c[8]):
+            continue
         # Same maths as lat_lon_distance_m, with a cheap per-axis reject before the sqrt:
         # most pairs in a 3x3 grid neighbourhood are far outside MAX_DIST_M.
         dy = (c[2] - wd_lat) * M_PER_DEG_LAT

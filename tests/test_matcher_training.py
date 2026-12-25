@@ -89,6 +89,17 @@ def test_pools_mirror_production_and_put_the_true_element_first(data):
         assert (X_pool[:, SIM_MAX] >= ml.MIN_SIM).all()
 
 
+def test_training_and_evaluation_exclude_explicit_facility_conflicts():
+    wd = {"Q1": dict(lat=25, lon=46, cat=4, p31="Q3914", name_en="Al Noor")}
+    school = ("n", 1, 25, 46, "Al Noor", "", "Al Noor", "amenity", "school")
+    hospital = ("n", 2, 25, 46, "Al Noor", "", "Al Noor", "amenity", "hospital")
+    pairs = build_training_pairs(wd, [("Q1", *school)], [hospital])
+    assert pairs["y"].tolist() == [1]
+    assert len(pairs["pools"][0][1]) == 1
+    unreachable = build_training_pairs(wd, [("Q1", *hospital)], [])
+    assert unreachable["n_unreachable"] == unreachable["n_positive_raw"] == 1
+
+
 def test_legacy_sampler_reproduces_the_old_biases():
     legacy = build_legacy_pairs(*synthetic())
     neg = legacy["X"][legacy["y"] == 0]

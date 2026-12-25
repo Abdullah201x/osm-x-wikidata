@@ -10,6 +10,8 @@ Covers:
 """
 
 import os
+import numpy as np
+import pytest
 from pipeline.ml_matcher import (
     lat_lon_distance_m,
     compute_category_compatibility,
@@ -126,6 +128,26 @@ def test_find_ml_candidate():
     assert chosen_cand[1] == 101  # picked node 101
     assert prob >= 0.50
     assert 0 <= dist_m <= 400
+
+
+@pytest.mark.parametrize("p31, wrong_tag, allowed_tag", [
+    ("Q3914", ("amenity", "hospital"), ("amenity", "school")),
+    ("Q3918", ("healthcare", "clinic"), ("amenity", "university")),
+    ("Q16917", ("amenity", "school"), ("healthcare", "hospital")),
+    ("Q16917", ("healthcare", "clinic"), ("building", "hospital")),
+])
+def test_explicit_facility_conflict_never_reaches_the_model(p31, wrong_tag, allowed_tag):
+    class ConfidentModel:
+        def predict_proba(self, rows):
+            assert len(rows) == 1
+            return np.array([[0.01, 0.99]])
+
+    item = dict(lat=25, lon=46, cat=4, p31=p31, name_en="Al Noor")
+    wrong = ("n", 1, 25, 46, "Al Noor", "", "Al Noor", *wrong_tag)
+    allowed = ("w", 2, 25.0005, 46, "Al Noor", "", "Al Noor", *allowed_tag)
+    assert find_ml_candidate(ConfidentModel(), item, [wrong]) is None
+    assert find_ml_candidate(ConfidentModel(), item, [wrong, allowed])[0] == allowed
+    assert find_ml_candidate(ConfidentModel(), dict(item, p31=""), [wrong])[0] == wrong
 
 def test_match_evidence_and_tie_break():
     import numpy as np

@@ -8,7 +8,7 @@ trained on. Two numbers matter in production:
 - pair metrics at the production threshold (0.60): ROC-AUC, precision, recall, F1;
 - the candidate picker: for each held-out item the model scores its full
   production pool (the true element + every untagged POI within 400 m that
-  passes the similarity pre-filter) and suggests the top one if it reaches
+  passes the similarity and facility type filters) and suggests the top one if it reaches
   0.60. precision_at_top1 = correct suggestions / suggestions;
   recall_at_top1 = correct suggestions / all ground-truth items (including the
   ones the pre-filter makes unreachable).
@@ -132,7 +132,8 @@ def evaluate(compare_legacy: bool = True) -> Dict[str, Any]:
         "version": 1,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "method": f"GroupKFold(n_splits={N_SPLITS}) by QID; threshold {PROD_THRESHOLD}; "
-                  f"{NEG_PER_POS} negatives per positive from 0-400 m, similarity pre-filter {MIN_SIM}",
+                  f"{NEG_PER_POS} negatives per positive from 0-400 m, similarity pre-filter {MIN_SIM} "
+                  "and explicit facility type filter",
         "threshold": PROD_THRESHOLD,
         "data": {
             "ground_truth_items": int(data["n_positive_raw"]),
