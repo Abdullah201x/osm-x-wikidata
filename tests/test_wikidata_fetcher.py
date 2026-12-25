@@ -8,7 +8,13 @@ Covers:
 - Mocked SPARQL execution via fetch_sparql: success, retries, 429 backoff
 """
 
+import re
+import sqlite3
+
+import pytest
 import responses
+
+import pipeline.wikidata_fetcher as wf
 from pipeline.wikidata_fetcher import (
     parse_point_coords,
     classify_item,
@@ -134,3 +140,65 @@ def test_https_wikimedia_upgrades_p18_image_urls():
     assert https_wikimedia("http://example.org/a.jpg") == "http://example.org/a.jpg"
     assert https_wikimedia("") == ""
     assert https_wikimedia(None) == ""
+
+
+def _binding(qid, name="x"):
+    return {
+        "item": {"value": f"http://www.wikidata.org/entity/{qid}"},
+        "coords": {"value": "Point(50.5 26.2)"},
+        "itemLabel_en": {"value": name},
+    }
+
+
+@pytest.fixture
+def cache(tmp_path, monkeypatch):
+    path = str(tmp_path / "wikidata_cache.db")
+    monkeypatch.setattr(wf, "CACHE_DB", path)
+    monkeypatch.setattr(wf.time, "sleep", lambda s: None)
+    return path
+
+
+def test_item_in_two_countries_stays_in_both_when_read_from_cache(cache, monkeypatch):
+    monkeypatch.setattr(wf, "fetch_sparql", lambda q: [_binding("Q20"), _binding("Q3")])
+    for cc in ("AE", "OM"):
+        # Sorted by QID number, not in the order WDQS returned them
+        assert [i["qid"] for i in wf.fetch_country_wikidata(cc, force_refresh=True)] == ["Q3", "Q20"]
+    monkeypatch.setattr(wf, "fetch_sparql", lambda q: pytest.fail("should read the cache"))
+    for cc in ("AE", "OM"):
+        items = wf.fetch_country_wikidata(cc)
+        assert [(i["qid"], i["country"]) for i in items] == [("Q3", cc), ("Q20", cc)]
+
+
+def test_old_cache_is_migrated_without_losing_rows(cache, monkeypatch):
+    conn = sqlite3.connect(cache)
+    # The first released layout: keyed by QID, without the columns added later
+    conn.execute("""CREATE TABLE wikidata_cache (
+        qid TEXT PRIMARY KEY, country_code TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL,
+        cat_id INTEGER NOT NULL, p31_qid TEXT, p31_label TEXT, name_ar TEXT, name_en TEXT, desc_ar TEXT,
+        desc_en TEXT, wikipedia_ar TEXT, wikipedia_en TEXT, image_url TEXT, osm_id TEXT, updated_at INTEGER NOT NULL)""")
+    conn.execute("INSERT INTO wikidata_cache VALUES ('Q7','OM',23.5,58.4,1,'','','','Muscat','','','','','','n1',99)")
+    conn.commit()
+    conn.close()
+
+    wf.init_cache_db()
+    wf.init_cache_db()  # running again changes nothing
+    monkeypatch.setattr(wf, "fetch_sparql", lambda q: [_binding("Q7", "Muscat")])
+    [item] = wf.fetch_country_wikidata("OM")
+    assert (item["qid"], item["name_en"], item["osm_id"], item["lat"]) == ("Q7", "Muscat", "n1", 23.5)
+    wf.fetch_country_wikidata("AE", force_refresh=True)
+    assert len(wf.fetch_country_wikidata("OM")) == 1
+
+
+def test_saudi_mosque_queries_cover_every_qid_once(cache, monkeypatch):
+    queries = []
+
+    def fake(q):
+        queries.append(q)
+        return []
+
+    monkeypatch.setattr(wf, "fetch_sparql", fake)
+    wf.fetch_country_wikidata("SA", force_refresh=True)
+    mosque = [q for q in queries if "FILTER(STRENDS" in q]
+    assert sorted(d for q in mosque for d in re.findall(r'STRENDS\(STR\(\?item\), "(\d)"\)', q)) == list("0123456789")
+    # Unordered paging returns overlapping pages
+    assert not any("OFFSET" in q for q in queries)

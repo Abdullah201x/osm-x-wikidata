@@ -24,12 +24,35 @@ CACHE_DB = os.path.join(BASE_DIR, "pipeline", "wikidata_cache.db")
 WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql"
 USER_AGENT = "OSMxWikidataLinker/1.0 (https://github.com/abdullah201x; GCC Mapping Project)"
 
+# Saudi mosques exceed what one query returns in time, so they are split by the last digit of the QID.
+# Unlike LIMIT/OFFSET without ORDER BY, the parts never overlap or miss items (and sorting times out).
+QID_DIGIT_GROUPS = ("01", "23", "45", "67", "89")
+
+
+def _qid_order(item: Dict[str, Any]) -> int:
+    digits = item["qid"][1:]
+    return int(digits) if digits.isdigit() else 0
+
+
 def init_cache_db():
     conn = sqlite3.connect(CACHE_DB)
     cursor = conn.cursor()
+    # Caches made before 2026-12-25 were keyed by QID alone, so an item in two countries kept only
+    # the last one written. Set such a table aside and copy its rows into the new one below.
+    key = [r[1] for r in cursor.execute("PRAGMA table_info(wikidata_cache)") if r[5]]
+    migrate = key == ["qid"]
+    if migrate:
+        for col in ("website", "dissolved", "twitter", "instagram", "facebook"):
+            try:
+                cursor.execute(f"ALTER TABLE wikidata_cache ADD COLUMN {col} TEXT")
+            except sqlite3.OperationalError:
+                pass
+        for idx in ("idx_wd_country", "idx_wd_lat_lon", "idx_wd_cat"):
+            cursor.execute(f"DROP INDEX IF EXISTS {idx}")
+        cursor.execute("ALTER TABLE wikidata_cache RENAME TO wikidata_cache_old")
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS wikidata_cache (
-        qid TEXT PRIMARY KEY,
+        qid TEXT NOT NULL,
         country_code TEXT NOT NULL,
         lat REAL NOT NULL,
         lon REAL NOT NULL,
@@ -49,15 +72,16 @@ def init_cache_db():
         twitter TEXT,
         instagram TEXT,
         facebook TEXT,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (country_code, qid)
     )
     """)
-    # Ensure newly added columns exist in existing caches
-    for col in ("website", "dissolved", "twitter", "instagram", "facebook"):
-        try:
-            cursor.execute(f"ALTER TABLE wikidata_cache ADD COLUMN {col} TEXT")
-        except sqlite3.OperationalError:
-            pass
+    if migrate:
+        cols = """qid, country_code, lat, lon, cat_id, p31_qid, p31_label, name_ar, name_en, desc_ar, desc_en,
+                  wikipedia_ar, wikipedia_en, image_url, osm_id, website, dissolved, twitter, instagram,
+                  facebook, updated_at"""
+        cursor.execute(f"INSERT INTO wikidata_cache ({cols}) SELECT {cols} FROM wikidata_cache_old")
+        cursor.execute("DROP TABLE wikidata_cache_old")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_wd_country ON wikidata_cache(country_code)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_wd_lat_lon ON wikidata_cache(lat, lon)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_wd_cat ON wikidata_cache(cat_id)")
@@ -179,7 +203,7 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
                 "facebook": row[19] or "" if len(row) > 19 else "",
             })
         conn.close()
-        return items
+        return sorted(items, key=_qid_order)
 
     print(f"  [Wikidata] Fetching live items for {c_info['name_en']} ({c_qid}) via SPARQL...")
 
@@ -210,17 +234,18 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
           OPTIONAL {{ ?item wdt:P2013 ?facebook . }}
         }}
         """)
-        # Query 2: Mosques in SA in fast 25,000 batches
-        for offset in (0, 25000, 50000):
+        # Then every mosque in SA, one part per group of last digits
+        for digits in QID_DIGIT_GROUPS:
+            digit_filter = " || ".join(f'STRENDS(STR(?item), "{d}")' for d in digits)
             queries.append(f"""
             SELECT ?item ?itemLabel_ar ?itemLabel_en ?coords (wd:Q32815 AS ?p31) WHERE {{
               ?item wdt:P17 wd:{c_qid} ;
                     wdt:P625 ?coords ;
                     wdt:P31 wd:Q32815 .
+              FILTER({digit_filter})
               OPTIONAL {{ ?item rdfs:label ?itemLabel_ar . FILTER(LANG(?itemLabel_ar) = "ar") }}
               OPTIONAL {{ ?item rdfs:label ?itemLabel_en . FILTER(LANG(?itemLabel_en) = "en") }}
             }}
-            LIMIT 25000 OFFSET {offset}
             """)
     else:
         # Standard single query for other GCC countries (< 5,000 items each)
@@ -260,8 +285,6 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
         all_bindings.extend(bindings)
         # Polite pause between WDQS queries to avoid triggering per-client 429 rate limits
         time.sleep(5)
-        if "LIMIT 25000 OFFSET" in q and len(bindings) < 25000:
-            break
 
     print(f"  [Wikidata] Received {len(all_bindings)} records for {country_code}.")
 
@@ -370,4 +393,5 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
     conn.close()
 
     print(f"  [Wikidata] Cached {len(seen_qids)} unique items for {country_code} in local SQLite.")
-    return list(seen_qids.values())
+    # WDQS returns rows in no fixed order; sorting keeps the published files stable from day to day.
+    return sorted(seen_qids.values(), key=_qid_order)

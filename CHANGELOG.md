@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed: places missing from the datasets (2026-12-25)
+- Saudi mosques were fetched in unordered pages that overlapped, so each refresh missed a different few thousand. They are now split by the last digit of their QID, which returns every one exactly once and has no 75,000 ceiling.
+- The Wikidata cache kept one country per item, so a retrain dropped border places from all but one of their countries. It now keeps every country, and older caches are converted on first use.
+- Dataset rows are sorted by QID, so a daily update only changes the rows that really changed.
+
 ### Fixed: matcher confused stations with their stop points (2026-12-25)
 - The candidate matcher had no rule for railway and metro stations, so a station scored the same as its `railway=stop` or platform. It now prefers the station element. Car parks and helipads no longer count as the place they are named after, and hotels no longer match cafés, banks or shops as the same type.
 - Retraining had started to fail the 0.90 precision gate as more stations were mapped. Held-out averages over six samples of the 2026-12-10 data, compared with three samples before the change: precision@0.60 0.901 (was 0.878), recall 0.889 (0.870), top-1 picker precision 0.946 (0.920).

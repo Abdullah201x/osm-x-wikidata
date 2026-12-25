@@ -36,3 +36,6 @@ htmlcov/
 
 # Rust build output
 rust/**/target/
+
+# Local chat transcript
+/transcript.md
