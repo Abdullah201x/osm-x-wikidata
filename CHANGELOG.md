@@ -8,6 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed: road sign design (2026-12-24)
+- New light look shared with saudiosm.org and its other tools: `css/signs.css` holds the shared signs, `css/style.css` is rewritten, and `DESIGN.md` describes the rules.
+- The side panel and place panel sit beside the map instead of over it. The place panel appears only for a selected place and has a close button. On phones the map stays in view above the panel.
+- The Wikidata ID and the OSM element are drawn as two route shields joined by a road: solid when linked, dashed when waiting, cut when broken.
+- Clusters show the share of each status in a ring. Their colour used to depend only on size, in the same colours as the statuses.
+- The status cards became one map key with counts for each workspace. The light base map is the default.
+- Sign-in, editing, the import gate and the keyboard shortcuts work as before.
+
+### Fixed (2026-12-24)
+- Switching language with a Reverse QA item selected threw an error.
+- A shared Reverse QA link with a filter highlighted "All" instead of that filter.
+- Category names stayed Arabic in the English interface.
+- Map markers have names for screen readers, and Arabic dates and counts use Western digits.
+- `serve_ssl.py` refused connections when a browser loaded many files at once.
+
+### Fixed: place photos (2026-12-24)
+- Place photos did not load: Commons now redirects them to `thumb.wikimedia.org`, which the CSP `img-src` did not allow.
+
+### Changed: open fonts (2026-12-24)
+- Thmanyah is replaced by IBM Plex Sans Arabic (text), Overpass and Noto Kufi Arabic (headings), the fonts saudiosm.org uses. Thmanyah's licence does not allow hosting its font files.
+
 ### Changed: Rust PBF extractor hardening (2026-12-10)
 - Rust scan is 8-15 s vs 114-126 s for pyosmium on the 277 MB GCC extract, with identical output. A larger SQLite cache cut the DB write from 8.5 s to 3.2 s.
 - Fallback is safer: 30-minute subprocess timeout (`PBF_EXTRACTOR_RS_TIMEOUT`), undecodable output no longer crashes, and rows Rust committed before failing are cleared before the pyosmium rerun.

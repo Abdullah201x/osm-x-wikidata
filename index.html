@@ -3,18 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Old GitHub Pages URL -> wikidata.saudiosm.org -->
-  <script src="js/pages_redirect.js?v=25"></script>
+  <script src="js/pages_redirect.js?v=27"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ربط أوبن ستريت ماب وويكي بيانات لدول الخليج</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2242%22 r=%2230%22 fill=%22none%22 stroke=%22%2300f2fe%22 stroke-width=%2212%22/><path d=%22M50 96 28 64h44z%22 fill=%22%2300f2fe%22/></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%2374452a%22/><rect x=%225%22 y=%225%22 width=%2254%22 height=%2254%22 rx=%2210%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223%22/><path d=%22M20 32h24%22 stroke=%22%23fff%22 stroke-width=%225%22/><circle cx=%2220%22 cy=%2232%22 r=%228%22 fill=%22%23fff%22/><circle cx=%2244%22 cy=%2232%22 r=%228%22 fill=%22%23fff%22/></svg>" />
+  <meta name="theme-color" content="#74452a" />
   
   <!-- Leaflet & MarkerCluster CSS (Self-Hosted) -->
-  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=25" />
-  <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.css?v=25" />
-  <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.Default.css?v=25" />
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=27" />
+  <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.css?v=27" />
+  <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.Default.css?v=27" />
   
-  <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="css/style.css?v=25" />
+  <!-- signs.css is copied unchanged from the saudiosm.org repository -->
+  <link rel="stylesheet" href="css/signs.css?v=27" />
+  <link rel="stylesheet" href="css/style.css?v=27" />
 </head>
 <body>
   <!-- Icon sprite: one stroke family (24px grid, 2px stroke, currentColor). Use via <svg class="icon"><use href="#i-NAME"/></svg>. -->
@@ -53,56 +55,124 @@
 
   <div id="app-container">
     
-    <!-- Sidebar Controls -->
+    <!-- Side panel -->
     <aside id="sidebar">
       <header>
         <div class="brand-row">
-          <div class="brand-title">
-            <div class="logo-glow"></div>
-            <h1 data-i18n="mainTitle">ربط OSM × ويكي بيانات</h1>
-          </div>
+          <a class="home-link" href="https://saudiosm.org/tools/" data-i18n="homeLink">مجتمع أوبن ستريت ماب السعودية</a>
           <div class="header-right-actions">
-            <button id="btn-about-modal" class="shortcuts-btn" title="حول الأداة والتواصل" aria-label="حول الأداة والتواصل" data-i18n-title="attrAbout" data-i18n-aria="attrAbout"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></button>
-            <button id="btn-shortcuts-modal" class="shortcuts-btn" title="اختصارات لوحة المفاتيح (?)" aria-label="اختصارات لوحة المفاتيح (?)" data-i18n-title="attrShortcuts" data-i18n-aria="attrShortcuts"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
-            <button id="btn-toggle-lang" class="lang-btn" title="تبديل اللغة" data-i18n-title="attrToggleLang">English</button>
+            <button id="btn-about-modal" class="icon-btn" title="حول الأداة والتواصل" aria-label="حول الأداة والتواصل" data-i18n-title="attrAbout" data-i18n-aria="attrAbout"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></button>
+            <button id="btn-shortcuts-modal" class="icon-btn" title="اختصارات لوحة المفاتيح (?)" aria-label="اختصارات لوحة المفاتيح (?)" data-i18n-title="attrShortcuts" data-i18n-aria="attrShortcuts"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+            <button id="btn-toggle-lang" class="btn lang-btn" title="تبديل اللغة" data-i18n-title="attrToggleLang">English</button>
           </div>
         </div>
 
-        <div class="freshness-row">
-          <div id="data-freshness-tag" class="freshness-tag" role="status" title="تاريخ آخر تحديث للبيانات" data-i18n-title="attrFreshness">
-            <span class="freshness-dot" aria-hidden="true">●</span>
-            <span class="freshness-lbl" data-i18n="dataFreshnessLabel">بيانات:</span>
-            <time id="freshness-data-time" class="freshness-time" datetime="">–</time>
+        <!-- The name in both languages. CSS hides the second line that repeats the page language. -->
+        <div class="sign brand-sign">
+          <h1 data-i18n="mainTitle">ويكي بيانات × OSM</h1>
+          <p lang="ar" dir="rtl">ويكي بيانات × OSM</p>
+          <p lang="en" dir="ltr">OSM × Wikidata</p>
+        </div>
+
+        <div id="data-freshness-tag" class="freshness-tag" role="status" title="تاريخ آخر تحديث للبيانات" data-i18n-title="attrFreshness">
+          <span class="freshness-lbl" data-i18n="dataFreshnessLabel">تحديث البيانات:</span>
+          <time id="freshness-data-time" class="freshness-time" datetime="">–</time>
+        </div>
+
+        <!-- Workspace switch: forward linking | reverse QA (one task per workspace) -->
+        <div class="sign-gantry mode-switcher-wrap" role="group" data-i18n-aria="workspaceLabel" aria-label="مساحة العمل">
+          <button id="btn-mode-forward" class="sign sign--white mode-btn active" aria-pressed="true" data-mode="forward" title="ربط عناصر ويكي بيانات بمعالم OSM" data-i18n-title="attrModeForward">
+            <span data-i18n="modeForward">ربط الأماكن</span>
+            <small data-i18n="modeForwardPath">ويكي بيانات ← OSM</small>
+          </button>
+          <button id="btn-mode-reverse" class="sign sign--white mode-btn" aria-pressed="false" data-mode="reverse" title="تدقيق معالم OSM الموسومة بـ wikidata=* وإضافة الروابط الخلفية" data-i18n-title="attrModeReverse">
+            <span data-i18n="modeReverse">تدقيق الروابط</span>
+            <small data-i18n="modeReversePath">OSM ← ويكي بيانات</small>
+          </button>
+        </div>
+      </header>
+
+      <div class="sidebar-body">
+
+        <!-- Country and search -->
+        <div class="scope-row">
+              <select id="country-select" class="select-custom scope-select" aria-label="الدولة" data-i18n-aria="attrCountry">
+                <option value="sa" selected>السعودية (SA)</option>
+                <option value="ae">الإمارات (AE)</option>
+                <option value="kw">الكويت (KW)</option>
+                <option value="qa">قطر (QA)</option>
+                <option value="om">عمان (OM)</option>
+                <option value="bh">البحرين (BH)</option>
+              </select>
+          <input type="search" id="search-input" class="search-box" placeholder="بحث بالاسم أو QID" aria-label="بحث بالاسم أو QID" data-i18n-aria="attrSearch" />
+        </div>
+
+        <!-- Map key, forward workspace. Each row also filters the map. -->
+        <section class="stats-control-group">
+          <div class="stats-header-row">
+            <h2 data-i18n="mapKey">مفتاح الخريطة</h2>
+            <button id="btn-toggle-viewport-stats" class="filter-chip" title="حساب الإحصائيات لمجال الرؤية الحالي فقط" data-i18n-title="attrViewportStats" data-i18n="toggleViewportStats">في العرض الحالي</button>
           </div>
-        </div>
-        
-        <!-- Quick Nav Actions: Batch Staging & History Page -->
-        <div class="quick-nav-bar">
-          <button id="btn-header-batch" class="nav-pill-btn batch-pill-btn btn-open-batch-modal" title="سلة التعديلات المجمعة (B)" data-i18n-title="attrBatchPill">
-            <span class="pill-icon"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span>
-            <span data-i18n="batchQueueBtn">سلة التعديلات</span>
-            <span class="batch-counter">0</span>
-          </button>
-          <button id="btn-header-history" class="nav-pill-btn history-pill-btn btn-open-history-modal" title="سجل العمليات ومجموعات التعديل (H)" data-i18n-title="attrHistoryPill">
-            <span class="pill-icon"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg></span>
-            <span data-i18n="historyPageTitle">سجل الإنجازات</span>
-            <span class="history-counter">0</span>
-          </button>
+          <div class="linked-share">
+            <div class="sign-road" id="linked-road"></div>
+            <span id="linked-share-label"></span>
+          </div>
+          <div class="status-metric-grid" role="group" aria-label="حالة الربط" data-i18n-aria="filterStatus">
+            <button type="button" class="key-row status-filter-btn active" data-status="all" id="stat-total-card">
+              <i class="dot dot--all" aria-hidden="true"></i>
+              <span class="stat-lbl" id="stat-total-lbl" data-i18n="statTotal">كل العناصر</span>
+              <span class="stat-sub-inview" id="stat-total-inview"></span>
+              <b class="stat-val" id="stat-total-val">0</b>
+            </button>
+            <button type="button" class="key-row status-filter-btn" data-status="0" id="stat-missing-card" data-import-only hidden>
+              <i class="dot dot--status-0" aria-hidden="true"></i>
+              <span class="stat-lbl" id="stat-missing-lbl" data-i18n="statMissing">غير موجود في OSM</span>
+              <span class="stat-sub-inview" id="stat-missing-inview"></span>
+              <b class="stat-val" id="stat-missing-val">0</b>
+            </button>
+            <button type="button" class="key-row status-filter-btn" data-status="1" id="stat-candidates-card">
+              <i class="dot dot--status-1" aria-hidden="true"></i>
+              <span class="stat-lbl" id="stat-candidates-lbl" data-i18n="statCandidates">ينتظر المراجعة</span>
+              <span class="stat-sub-inview" id="stat-candidates-inview"></span>
+              <b class="stat-val" id="stat-candidates-val">0</b>
+            </button>
+            <button type="button" class="key-row status-filter-btn" data-status="2" id="stat-linked-card">
+              <i class="dot dot--status-2" aria-hidden="true"></i>
+              <span class="stat-lbl" id="stat-linked-lbl" data-i18n="statLinked">مرتبط</span>
+              <span class="stat-sub-inview" id="stat-linked-inview"></span>
+              <b class="stat-val" id="stat-linked-val">0</b>
+            </button>
+          </div>
+          <p id="import-restricted-note" class="small-note" data-i18n="importRestrictedNote" hidden>مواقع ويكي بيانات غير الموجودة في OSM متاحة فقط للمستوردين المعتمدين.</p>
+        </section>
+
+        <!-- Map key, reverse workspace -->
+        <div id="reverse-controls-panel">
+          <section>
+            <h2 data-i18n="mapKey">مفتاح الخريطة</h2>
+            <div class="reverse-kind-pill-group" role="group" aria-label="نوع التدقيق العكسي" data-i18n-aria="reverseFilterKind">
+              <button type="button" class="key-row reverse-filter-btn active" data-kind="all"><i class="dot dot--all" aria-hidden="true"></i><span data-i18n="kindAll">الكل</span></button>
+              <button type="button" class="key-row reverse-filter-btn" data-kind="missing_backlink"><i class="dot dot--missing_backlink" aria-hidden="true"></i><span data-i18n="kindMissingBacklink">روابط خلفية</span><b data-kind-count="missing_backlink"></b></button>
+              <button type="button" class="key-row reverse-filter-btn" data-kind="broken_osm_tag"><i class="dot dot--broken_osm_tag" aria-hidden="true"></i><span data-i18n="kindBrokenTag">وسوم تالفة</span><b data-kind-count="broken_osm_tag"></b></button>
+              <button type="button" class="key-row reverse-filter-btn" data-kind="conflict"><i class="dot dot--conflict" aria-hidden="true"></i><span data-i18n="kindConflict">تعارضات</span><b data-kind-count="conflict"></b></button>
+              <button type="button" class="key-row reverse-filter-btn" data-kind="review_gap"><i class="dot dot--review_gap" aria-hidden="true"></i><span data-i18n="kindReviewGap">فجوات</span><b data-kind-count="review_gap"></b></button>
+            </div>
+          </section>
         </div>
 
-        <!-- Workspace switch: Forward linking | Reverse QA (one task per workspace) -->
-        <div class="mode-switcher-wrap" role="group" data-i18n-aria="workspaceLabel" aria-label="مساحة العمل">
-          <button id="btn-mode-forward" class="mode-btn active" aria-pressed="true" data-mode="forward" title="ربط عناصر ويكي بيانات بمعالم OSM" data-i18n-title="attrModeForward">
-            <span class="mode-icon"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>
-            <span data-i18n="modeForward">Wikidata → OSM</span>
+        <!-- The one main action in each workspace -->
+        <div class="review-next-group">
+          <button type="button" id="btn-review-next" class="sign btn-review-next">
+            <span id="review-next-label" data-i18n="reviewNextForward">مراجعة المرشح التالي</span>
+            <kbd>N</kbd>
           </button>
-          <button id="btn-mode-reverse" class="mode-btn" aria-pressed="false" data-mode="reverse" title="تدقيق معالم OSM الموسومة بـ wikidata=* وإضافة الروابط الخلفية" data-i18n-title="attrModeReverse">
-            <span class="mode-icon"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg></span>
-            <span data-i18n="modeReverse">OSM → Wikidata (Reverse QA)</span>
-          </button>
+          <p id="review-remaining" class="small-note" aria-live="polite"></p>
+          <p class="small-note" data-i18n="inspectorEmpty">أو اختر أي نقطة على الخريطة.</p>
+          <p class="mobile-readonly-note small-note" data-i18n="mobileReadOnly">التحرير متاح على شاشة الحاسوب؛ هنا يمكنك التصفح والمعاينة.</p>
         </div>
 
-        <!-- Dual Auth Bar (OSM & Wikidata) -->
+        <!-- Editing accounts (OSM & Wikidata) -->
+        <section class="account-group">
         <div class="auth-bar" role="region" aria-label="حسابات التحرير" data-i18n-aria="attrAccounts">
           <div class="auth-chip-group" id="osm-auth-card">
             <span id="osm-user-badge"></span>
@@ -114,73 +184,17 @@
           </div>
         </div>
         <p id="auth-hint" class="auth-hint" aria-live="polite" hidden></p>
+        </section>
 
-      </header>
-
-      <div class="sidebar-body">
-        
-        <!-- Scope Bar: Country & Search -->
-        <div class="control-group scope-group">
-          <div class="scope-row">
-            <div class="scope-country-col">
-              <select id="country-select" class="select-custom scope-select" aria-label="الدولة" data-i18n-aria="attrCountry">
-                <option value="sa" selected>السعودية (SA)</option>
-                <option value="ae">الإمارات (AE)</option>
-                <option value="kw">الكويت (KW)</option>
-                <option value="qa">قطر (QA)</option>
-                <option value="om">عمان (OM)</option>
-                <option value="bh">البحرين (BH)</option>
-              </select>
-            </div>
-            <div class="scope-search-col">
-              <span class="search-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></span>
-              <input type="text" id="search-input" class="search-box scope-search-input" placeholder="بحث بالاسم أو QID... (/)" aria-label="بحث بالاسم أو QID" data-i18n-aria="attrSearch" />
-            </div>
-          </div>
-        </div>
-
-        <!-- Unified Interactive Metric-Filter Grid -->
-        <div class="control-group stats-control-group">
-          <div class="stats-header-row">
-            <label class="section-label" data-i18n="filterStatus">حالة الربط والإحصائيات</label>
-            <button id="btn-toggle-viewport-stats" class="viewport-toggle-btn" title="حساب الإحصائيات لمجال الرؤية الحالي فقط" data-i18n-title="attrViewportStats">
-              <span class="vp-dot"></span>
-              <span data-i18n="toggleViewportStats">نطاق الرؤية</span>
-            </button>
-          </div>
-          <div class="stats-grid status-metric-grid" role="group" aria-label="حالة الربط والإحصائيات" data-i18n-aria="filterStatus">
-            <button type="button" class="stat-card status-filter-btn active" data-status="all" id="stat-total-card">
-              <span class="stat-val" id="stat-total-val">0</span>
-              <span class="stat-sub-inview" id="stat-total-inview"></span>
-              <span class="stat-lbl" id="stat-total-lbl" data-i18n="statTotal">إجمالي العناصر</span>
-            </button>
-            <button type="button" class="stat-card status-filter-btn" data-status="0" id="stat-missing-card" data-import-only hidden>
-              <span class="stat-val missing" id="stat-missing-val">0</span>
-              <span class="stat-sub-inview" id="stat-missing-inview"></span>
-              <span class="stat-lbl" id="stat-missing-lbl" data-i18n="statMissing">مفقود في OSM</span>
-            </button>
-            <button type="button" class="stat-card status-filter-btn" data-status="1" id="stat-candidates-card">
-              <span class="stat-val candidates" id="stat-candidates-val">0</span>
-              <span class="stat-sub-inview" id="stat-candidates-inview"></span>
-              <span class="stat-lbl" id="stat-candidates-lbl" data-i18n="statCandidates">مرشح للربط</span>
-            </button>
-            <button type="button" class="stat-card status-filter-btn" data-status="2" id="stat-linked-card">
-              <span class="stat-val linked" id="stat-linked-val">0</span>
-              <span class="stat-sub-inview" id="stat-linked-inview"></span>
-              <span class="stat-lbl" id="stat-linked-lbl" data-i18n="statLinked">مرتبط مسبقاً</span>
-            </button>
-          </div>
-          <p id="import-restricted-note" class="import-note" data-i18n="importRestrictedNote" hidden>مواقع ويكي بيانات غير الموجودة في OSM متاحة فقط للمستوردين المعتمدين.</p>
-        </div>
-
-        <!-- Primary action: one obvious next step per workspace (Hick's Law) -->
-        <div class="control-group review-next-group">
-          <button type="button" id="btn-review-next" class="btn btn-review-next">
-            <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg><span id="review-next-label" data-i18n="reviewNextForward">مراجعة المرشح التالي</span>
-            <kbd class="kbd-inline">N</kbd>
+        <div class="quick-nav-bar">
+          <button id="btn-header-batch" class="btn batch-pill-btn btn-open-batch-modal" title="سلة التعديلات المجمعة (B)" data-i18n-title="attrBatchPill">
+            <span data-i18n="batchQueueBtn">سلة التعديلات</span>
+            <b class="batch-counter">0</b>
           </button>
-          <p id="review-remaining" class="review-remaining" aria-live="polite"></p>
-          <p class="mobile-readonly-note" data-i18n="mobileReadOnly">التحرير متاح على شاشة الحاسوب؛ هنا يمكنك التصفح والمعاينة.</p>
+          <button id="btn-header-history" class="btn history-pill-btn btn-open-history-modal" title="سجل العمليات ومجموعات التعديل (H)" data-i18n-title="attrHistoryPill">
+            <span data-i18n="historyBtn">السجل</span>
+            <b class="history-counter">0</b>
+          </button>
         </div>
 
         <!-- Forward Linker Controls (Visible in Forward Mode) -->
@@ -198,7 +212,7 @@
             <!-- Category Filter Checkboxes -->
             <div class="control-group">
               <div class="section-title-row">
-                <label class="section-label" data-i18n="filterCategory">التصنيفات</label>
+                <h3 data-i18n="filterCategory">التصنيفات</h3>
                 <span class="text-caption-muted" aria-live="polite">
                   (<span id="visible-count">0</span> <span data-i18n="shownSuffix">معروض</span>)
                 </span>
@@ -206,51 +220,38 @@
               <div class="category-grid">
                 <label class="cat-item">
                   <input type="checkbox" class="cat-checkbox" data-cat="1" checked />
-                  <span>المدن والتجمعات</span>
+                  <span data-i18n="catPlaces">المدن والتجمعات</span>
                 </label>
                 <label class="cat-item">
                   <input type="checkbox" class="cat-checkbox" data-cat="2" checked />
-                  <span>التراث والتاريخ</span>
+                  <span data-i18n="catHeritage">التراث والتاريخ</span>
                 </label>
                 <label class="cat-item">
                   <input type="checkbox" class="cat-checkbox" data-cat="3" checked />
-                  <span>المعالم الطبيعية</span>
+                  <span data-i18n="catNature">المعالم الطبيعية</span>
                 </label>
                 <label class="cat-item">
                   <input type="checkbox" class="cat-checkbox" data-cat="4" checked />
-                  <span>التعليم والصحة</span>
+                  <span data-i18n="catAmenity">التعليم والصحة</span>
                 </label>
                 <label class="cat-item">
                   <input type="checkbox" class="cat-checkbox" data-cat="5" checked />
-                  <span>السياحة والتجارة</span>
+                  <span data-i18n="catTourism">السياحة والتجارة</span>
                 </label>
                 <label class="cat-item">
                   <input type="checkbox" class="cat-checkbox" data-cat="6" checked />
-                  <span>المساجد والعبادة</span>
+                  <span data-i18n="catWorship">المساجد والعبادة</span>
                 </label>
               </div>
             </div>
           </details>
         </div>
 
-        <!-- Reverse QA Controls (Visible in Reverse Mode) -->
-        <div id="reverse-controls-panel">
-          <!-- Reverse Kind Filter Pills -->
-          <div class="control-group">
-            <label class="section-label" data-i18n="reverseFilterKind">نوع التدقيق العكسي</label>
-            <div class="status-pill-group reverse-kind-pill-group">
-              <button class="reverse-filter-btn active" data-kind="all" data-i18n="kindAll">الكل</button>
-              <button class="reverse-filter-btn" data-kind="missing_backlink"><span class="kind-dot kind-dot--missing_backlink" aria-hidden="true"></span><span data-i18n="kindMissingBacklink">روابط خلفية</span></button>
-              <button class="reverse-filter-btn" data-kind="broken_osm_tag"><span class="kind-dot kind-dot--broken_osm_tag" aria-hidden="true"></span><span data-i18n="kindBrokenTag">وسوم تالفة</span></button>
-              <button class="reverse-filter-btn" data-kind="conflict"><span class="kind-dot kind-dot--conflict" aria-hidden="true"></span><span data-i18n="kindConflict">تعارضات</span></button>
-              <button class="reverse-filter-btn" data-kind="review_gap"><span class="kind-dot kind-dot--review_gap" aria-hidden="true"></span><span data-i18n="kindReviewGap">فجوات</span></button>
-            </div>
-          </div>
-
+        <div class="reverse-only">
           <details class="refine-panel" data-refine="reverse">
             <summary><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="refineLabel">تصفية</span> <span class="refine-count" id="refine-count-reverse"></span></summary>
             <div class="control-group">
-              <label class="section-label" data-i18n="reverseConfidence">مستوى الدقة والثقة</label>
+              <h3 data-i18n="reverseConfidence">مستوى الدقة والثقة</h3>
               <div class="filter-chips-container">
                 <button id="chip-rev-high" class="filter-chip active" data-conf="high" data-i18n="confHigh">دقة عالية (≥ 85%)</button>
                 <button id="chip-rev-med" class="filter-chip active" data-conf="medium" data-i18n="confMedium">دقة متوسطة</button>
@@ -305,33 +306,33 @@
       </div>
     </aside>
 
-    <!-- Map Viewport -->
-    <main id="map"></main>
+    <main id="map-wrap">
+      <div id="map"></div>
 
-    <!-- Floating Basemap Bar -->
-    <nav class="floating-basemap-bar" aria-label="خريطة الأساس" data-i18n-aria="attrBasemap">
-      <button class="basemap-btn" data-bm="dark" data-i18n="bmDark">داكن</button>
-      <button class="basemap-btn" data-bm="light" data-i18n="bmLight">فاتح</button>
-      <button class="basemap-btn active" data-bm="streets" data-i18n="bmStreets">شوارع</button>
-      <button class="basemap-btn" data-bm="topo" data-i18n="bmTopo">تضاريس</button>
-      <button class="basemap-btn" data-bm="satellite" data-i18n="bmSatellite">قمر صناعي</button>
-    </nav>
+      <nav class="floating-basemap-bar" aria-label="خريطة الأساس" data-i18n-aria="attrBasemap">
+        <button class="basemap-btn active" data-bm="light" data-i18n="bmLight">فاتح</button>
+        <button class="basemap-btn" data-bm="satellite" data-i18n="bmSatellite">قمر صناعي</button>
+        <button class="basemap-btn" data-bm="streets" data-i18n="bmStreets">شوارع</button>
+        <button class="basemap-btn" data-bm="topo" data-i18n="bmTopo">تضاريس</button>
+        <button class="basemap-btn" data-bm="dark" data-i18n="bmDark">داكن</button>
+      </nav>
 
-    <!-- Floating Batch Dock Trigger (Shown when items are staged) -->
-    <div id="floating-batch-btn" class="floating-batch-dock btn-open-batch-modal" title="سلة التعديلات المجمعة (B)" data-i18n-title="attrBatchPill">
-      <span class="pulse-indicator"></span>
-      <span><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg> <strong data-i18n="batchQueueBtn">سلة التعديلات</strong> (<span class="batch-counter">0</span>)</span>
-    </div>
-
-    <!-- Inspector Drawer -->
-    <aside id="inspector-drawer">
-      <div id="inspector-content">
-        <div class="empty-state">
-          <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg></div>
-          <h2 data-i18n="inspectorTitle">لوحة الفحص والمعاينة المتقدمة</h2>
-          <p data-i18n="inspectorEmpty">انقر على أي عنصر على الخريطة لعرض تفاصيله وأدوات الربط والرسم.</p>
-        </div>
+      <!-- Shown when items are staged -->
+      <div id="floating-batch-btn" class="sign floating-batch-dock btn-open-batch-modal" title="سلة التعديلات المجمعة (B)" data-i18n-title="attrBatchPill">
+        <span data-i18n="batchQueueBtn">سلة التعديلات</span>
+        <b class="batch-counter">0</b>
       </div>
+
+      <div id="loading-indicator" role="status" aria-live="polite">
+        <div class="spinner"></div>
+        <div class="loading-indicator-label" data-i18n="loadingData">جارٍ تحميل البيانات…</div>
+      </div>
+    </main>
+
+    <!-- Selected place. Hidden by CSS while it holds nothing. -->
+    <aside id="inspector-drawer" aria-label="المكان المختار" data-i18n-aria="attrInspector">
+      <button type="button" class="btn-close-modal" id="btn-close-inspector" aria-label="إغلاق" data-i18n-aria="attrClose">&times;</button>
+      <div id="inspector-content"></div>
     </aside>
 
   </div>
@@ -421,7 +422,7 @@
       <div class="note-modal-hint">
         <span data-i18n="coordsLabel">الإحداثيات:</span> <code id="note-coords"></code>
       </div>
-      <textarea id="note-text-input" placeholder="اكتب تفاصيل الملاحظة هنا…" data-i18n-placeholder="attrNotePlaceholder"></textarea>
+      <textarea id="note-text-input" dir="auto" placeholder="اكتب تفاصيل الملاحظة هنا…" data-i18n-placeholder="attrNotePlaceholder"></textarea>
       <div class="modal-actions-right">
         <button id="btn-cancel-note" class="btn btn-secondary-cancel" data-i18n="btnCancel">إلغاء</button>
         <button id="btn-submit-note-confirm" class="btn btn-josm-action" data-i18n="btnSubmitNote">إرسال الملاحظة</button>
@@ -451,10 +452,10 @@
 
       <div class="comment-field-group">
         <div class="comment-field-header">
-          <label class="section-label" data-i18n="changesetCommentLabel">تعليق مجموعة التعديل (Changeset Comment):</label>
+          <label class="section-label" for="single-link-comment-input" data-i18n="changesetCommentLabel">تعليق مجموعة التعديل (Changeset Comment):</label>
           <span class="char-counter"><span id="single-link-char-count">0</span> <span data-i18n="charsSuffix">حرف</span></span>
         </div>
-        <textarea id="single-link-comment-input" class="comment-textarea" rows="3" placeholder="اكتب تعليقاً يوضح التعديل…" data-i18n-placeholder="attrCommentPlaceholder"></textarea>
+        <textarea id="single-link-comment-input" dir="auto" class="comment-textarea" rows="3" placeholder="اكتب تعليقاً يوضح التعديل…" data-i18n-placeholder="attrCommentPlaceholder"></textarea>
         
         <div class="preset-chips-row">
           <span class="preset-label" data-i18n="quickInsertPresets">إضافات سريعة:</span>
@@ -506,7 +507,7 @@
           <label class="section-label" for="tag-repair-comment" data-i18n="changesetCommentLabel">تعليق مجموعة التعديل (Changeset Comment):</label>
           <span class="char-counter"><span id="tag-repair-char-count">0</span> / 255</span>
         </div>
-        <textarea id="tag-repair-comment" class="comment-textarea" rows="3"></textarea>
+        <textarea id="tag-repair-comment" dir="auto" class="comment-textarea" rows="3"></textarea>
       </div>
 
       <div id="tag-repair-error" class="tag-repair-alert tag-repair-alert--danger" role="alert" hidden></div>
@@ -542,10 +543,10 @@
       <div id="batch-config-section" class="batch-config-wrap">
         <div class="comment-field-group">
           <div class="comment-field-header">
-            <label class="section-label" data-i18n="changesetCommentLabel">تعليق مجموعة التعديل (Changeset Comment):</label>
+            <label class="section-label" for="batch-comment-input" data-i18n="changesetCommentLabel">تعليق مجموعة التعديل (Changeset Comment):</label>
             <span class="char-counter"><span id="batch-comment-char-count">0</span> <span data-i18n="charsSuffix">حرف</span></span>
           </div>
-          <textarea id="batch-comment-input" class="comment-textarea" rows="2" placeholder="تعليق مجموعة التعديل…" data-i18n-placeholder="attrBatchCommentPlaceholder"></textarea>
+          <textarea id="batch-comment-input" dir="auto" class="comment-textarea" rows="2" placeholder="تعليق مجموعة التعديل…" data-i18n-placeholder="attrBatchCommentPlaceholder"></textarea>
           
           <div class="preset-chips-row">
             <span class="preset-label" data-i18n="quickInsertPresets">إضافات سريعة:</span>
@@ -581,10 +582,7 @@
     <div class="modal-card history-page-card">
       <div class="modal-header-row">
         <div class="history-page-title-group">
-          <div class="brand-title">
-            <span class="history-title-icon"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg></span>
-            <h2 id="history-page-modal-title" data-i18n="historyPageTitle">سجل التعديلات والإنجازات</h2>
-          </div>
+          <h2 id="history-page-modal-title" data-i18n="historyPageTitle">سجل التعديلات</h2>
           <p class="history-page-subtitle" data-i18n="historyPageSubtitle">جميع مجموعات التعديل والعناصر التي تم ربطها ونشرها في OpenStreetMap عبر الأداة</p>
         </div>
         <button type="button" class="btn-close-modal" id="btn-close-history-modal" aria-label="إغلاق" data-i18n-aria="attrClose">&times;</button>
@@ -619,7 +617,7 @@
           <span class="kpi-val" id="history-kpi-changesets">0</span>
           <span class="kpi-lbl" data-i18n="statTotalChangesets">إجمالي مجموعات التعديل</span>
         </div>
-        <div class="history-kpi-card highlight-cyan">
+        <div class="history-kpi-card">
           <span class="kpi-val" id="history-kpi-elements">0</span>
           <span class="kpi-lbl" data-i18n="statTotalLinkedItems">إجمالي المعالم المرتبطة</span>
         </div>
@@ -667,35 +665,29 @@
   <!-- Notifications (js/notify.js): replaces alert(); errors persist, others auto-dismiss -->
   <div id="toast-region" class="toast-region"></div>
 
-  <!-- Loading Overlay -->
-  <div id="loading-indicator" role="status" aria-live="polite">
-    <div class="spinner"></div>
-    <div class="loading-indicator-label" data-i18n="loadingData">جارٍ تحميل البيانات…</div>
-  </div>
-
   <!-- Leaflet & MarkerCluster JS (Self-Hosted) -->
-  <script src="vendor/leaflet/leaflet.js?v=25"></script>
-  <script src="vendor/markercluster/leaflet.markercluster.js?v=25"></script>
+  <script src="vendor/leaflet/leaflet.js?v=27"></script>
+  <script src="vendor/markercluster/leaflet.markercluster.js?v=27"></script>
 
   <!-- Application Modules -->
-  <script src="js/translations.js?v=25"></script>
-  <script src="js/arabic_utils.js?v=25"></script>
-  <script src="js/tag_generator.js?v=25"></script>
-  <script src="js/wikidata_labels.js?v=25"></script>
-  <script src="js/tools.js?v=25"></script>
-  <script src="js/notify.js?v=25"></script>
-  <script src="js/osm_oauth.js?v=25"></script>
-  <script src="js/import_access.js?v=25"></script>
-  <script src="js/wikidata_auth.js?v=25"></script>
-  <script src="js/wikidata_edit.js?v=25"></script>
-  <script src="js/live_verify.js?v=25"></script>
-  <script src="js/batch_manager.js?v=25"></script>
-  <script src="js/history_manager.js?v=25"></script>
-  <script src="js/map.js?v=25"></script>
-  <script src="js/tag_repair_dialog.js?v=25"></script>
-  <script src="js/progress_chart.js?v=25"></script>
-  <script src="js/modal_a11y.js?v=25"></script>
-  <script src="js/app.js?v=25"></script>
+  <script src="js/translations.js?v=27"></script>
+  <script src="js/arabic_utils.js?v=27"></script>
+  <script src="js/tag_generator.js?v=27"></script>
+  <script src="js/wikidata_labels.js?v=27"></script>
+  <script src="js/tools.js?v=27"></script>
+  <script src="js/notify.js?v=27"></script>
+  <script src="js/osm_oauth.js?v=27"></script>
+  <script src="js/import_access.js?v=27"></script>
+  <script src="js/wikidata_auth.js?v=27"></script>
+  <script src="js/wikidata_edit.js?v=27"></script>
+  <script src="js/live_verify.js?v=27"></script>
+  <script src="js/batch_manager.js?v=27"></script>
+  <script src="js/history_manager.js?v=27"></script>
+  <script src="js/map.js?v=27"></script>
+  <script src="js/tag_repair_dialog.js?v=27"></script>
+  <script src="js/progress_chart.js?v=27"></script>
+  <script src="js/modal_a11y.js?v=27"></script>
+  <script src="js/app.js?v=27"></script>
 
 </body>
 </html>

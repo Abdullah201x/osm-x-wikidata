@@ -75,7 +75,7 @@ describe('HistoryManager tabs and pace panel', () => {
   beforeEach(() => {
     const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'index.html'), 'utf8');
     const start = html.indexOf('<div id="history-page-modal"');
-    const end = html.indexOf('<div id="loading-indicator"');
+    const end = html.indexOf('<div id="toast-region"');
     document.body.innerHTML = html.slice(start, end);
     window.currentLang = 'en';
     const now = Date.now();

@@ -6,21 +6,24 @@ const TRANSLATIONS = {
   ar: {
     langLabel: "English",
     docTitle: "ربط أوبن ستريت ماب وويكي بيانات لدول الخليج",
-    mainTitle: "ربط OSM × ويكي بيانات",
-    dataFreshnessLabel: "بيانات:",
-    subtitle: "أداة متقدمة لربط بيانات OpenStreetMap بـ Wikidata، وكشف العناصر المفقودة في OSM لدول الخليج العربي.",
+    mainTitle: "ويكي بيانات × OSM",
+    homeLink: "مجتمع أوبن ستريت ماب السعودية",
+    dataFreshnessLabel: "تحديث البيانات:",
+    subtitle: "أداة لربط بيانات OpenStreetMap بـ Wikidata، وكشف العناصر المفقودة في OSM لدول الخليج العربي.",
     
     // Stats & Filters
-    statTotal: "إجمالي العناصر",
+    statTotal: "كل العناصر",
     statMissing: "مفقود في OSM",
     statCandidates: "تطابق مرشح",
-    statLinked: "مرتبط مسبقاً",
+    statLinked: "مرتبط",
+    mapKey: "مفتاح الخريطة",
+    linkedShare: "{n}% مرتبط",
     
     filterCountry: "الدولة",
     filterStatus: "حالة الربط",
     importRestrictedNote: "مواقع ويكي بيانات غير الموجودة في OSM متاحة فقط للمستوردين المعتمدين.",
     filterCategory: "التصنيف",
-    searchPlaceholder: "بحث بالاسم العربي أو الإنجليزي أو رمز QID...",
+    searchPlaceholder: "الاسم أو رمز QID",
     
     statusAll: "الكل",
     statusMissing: "مفقود في OSM (للرسم)",
@@ -37,15 +40,14 @@ const TRANSLATIONS = {
     toggleMosquesNotice: "المساجد تشكل النسبة الأكبر؛ يمكنك إخفاؤها للتركيز على المعالم الأخرى.",
 
     // Basemaps
-    bmDark: "داكن (افتراضي)",
+    bmDark: "داكن",
     bmLight: "فاتح",
     bmStreets: "شوارع",
     bmTopo: "تضاريس",
     bmSatellite: "قمر صناعي",
     
     // Inspector & Actions
-    inspectorTitle: "لوحة الفحص والمعاينة المتقدمة",
-    inspectorEmpty: "انقر على أي عنصر على الخريطة لعرض تفاصيله وأدوات الربط والرسم.",
+    inspectorEmpty: "أو اختر أي نقطة على الخريطة.",
     wdSection: "بيانات ويكي بيانات (Wikidata)",
     osmSection: "حالة العنصر في OpenStreetMap",
     
@@ -58,7 +60,7 @@ const TRANSLATIONS = {
     labelCommons: "صورة كومنز",
     
     tagProposalTitle: "الوسوم المقترحة للإضافة إلى OSM:",
-    btnCopyTags: "نسخ الوسوم للحافظة",
+    btnCopyTags: "نسخ الوسوم",
     btnCopied: "تم النسخ!",
     btnCopyItemLink: "نسخ رابط هذا العنصر",
     deepLinkRestrictedTitle: "عنصر غير متاح",
@@ -83,6 +85,7 @@ const TRANSLATIONS = {
     btnExportJosmPresets: "قوالب JOSM (XML)",
     btnOverpassTurbo: "فحص في Overpass Turbo",
     researchTitle: "التحقق والبحث الخارجي:",
+    otherTools: "أدوات أخرى:",
     searchGoogle: "بحث Google",
     searchWikipedia: "ويكيبيديا",
     searchWikidata: "ويكي بيانات",
@@ -103,7 +106,7 @@ const TRANSLATIONS = {
     noteSuccess: "تم إرسال الملاحظة بنجاح إلى OpenStreetMap!",
 
     // Viewport Stats
-    toggleViewportStats: "نطاق الرؤية الحالي",
+    toggleViewportStats: "في العرض الحالي",
     inViewSuffix: "في العرض",
     viewportStatsActive: "إحصائيات مجال الرؤية مفعلة",
 
@@ -123,7 +126,7 @@ const TRANSLATIONS = {
 
     // Shortcuts
     btnShortcutsHelp: "اختصارات المفاتيح ⌨️",
-    shortcutsTitle: "اختصارات لوحة المفاتيح للمحررين",
+    shortcutsTitle: "اختصارات لوحة المفاتيح",
     shortcutJosmZoom: "فتح وتكبير في JOSM",
     shortcutJosmTags: "إرسال الوسم إلى JOSM",
     shortcutId: "فتح في محرر iD",
@@ -185,6 +188,7 @@ const TRANSLATIONS = {
 
     // History & What has been done Page
     historyPageTitle: "سجل التعديلات والإنجازات",
+    historyBtn: "السجل",
     historyPageSubtitle: "جميع مجموعات التعديل والعناصر التي تم ربطها ونشرها في OpenStreetMap عبر الأداة",
     historySearchPlaceholder: "بحث في السجل بالاسم، رمز QID، رقم العنصر، أو رقم المجموعة...",
     historyFilterAll: "الكل",
@@ -206,8 +210,10 @@ const TRANSLATIONS = {
     shortcutDirectLink: "ربط مباشر بـ OSM",
 
     // Reverse QA Mode
-    modeForward: "ويكي بيانات ← OSM",
-    modeReverse: "تدقيق OSM العكسي (OSM ← ويكي بيانات)",
+    modeForward: "ربط الأماكن",
+    modeForwardPath: "ويكي بيانات ← OSM",
+    modeReverse: "تدقيق الروابط",
+    modeReversePath: "OSM ← ويكي بيانات",
     statReverseTotal: "إجمالي المعالم الموسومة",
     statReverseBacklinks: "روابط خلفية ناقصة",
     statReverseBroken: "وسوم بحاجة لإصلاح / ترحيل",
@@ -321,7 +327,7 @@ const TRANSLATIONS = {
     xmlCopied: "نُسخ كود XML للنقطة. في JOSM اضغط Ctrl+V للصقه.",
     qsCopied: "نُسخ سطر QuickStatements:\n{qs}",
     noteFailed: "تعذر إرسال الملاحظة: {error}",
-    directLinkUnavailable: "الربط المباشر متاح للعناصر المرشحة (الكهرمانية) أو بعد التحقق المباشر.",
+    directLinkUnavailable: "الربط المباشر متاح للعناصر المرشحة (البرتقالية) أو بعد التحقق المباشر.",
     noCandidateToTag: "لا يوجد عنصر مرشح محدد لإرسال الوسم إليه في JOSM.",
     noItemsToExport: "لا توجد عناصر مطابقة للتصدير.",
     noReverseItemsToExport: "لا توجد عناصر مطابقة للتصدير إلى QuickStatements.",
@@ -399,6 +405,7 @@ const TRANSLATIONS = {
     attrExportJosm: "تصدير قوالب JOSM بصيغة XML",
     attrBasemap: "خريطة الأساس",
     attrClose: "إغلاق",
+    attrInspector: "المكان المختار",
     attrImagePreview: "معاينة الصورة",
     attrNotePlaceholder: "اكتب تفاصيل الملاحظة هنا…",
     attrCommentPlaceholder: "اكتب تعليقاً يوضح التعديل…",
@@ -420,21 +427,24 @@ const TRANSLATIONS = {
   en: {
     langLabel: "العربية",
     docTitle: "OSM x Wikidata Linker for GCC Countries",
-    mainTitle: "OSM × Wikidata GCC Linker",
-    dataFreshnessLabel: "Data:",
-    subtitle: "Power-user tool to link OpenStreetMap with Wikidata and find missing geographic entities across the GCC.",
+    mainTitle: "OSM × Wikidata",
+    homeLink: "OpenStreetMap Saudi Arabia",
+    dataFreshnessLabel: "Data updated:",
+    subtitle: "Links OpenStreetMap with Wikidata and finds missing places across the GCC.",
     
     // Stats & Filters
-    statTotal: "Total Items",
+    statTotal: "All items",
     statMissing: "Missing in OSM",
-    statCandidates: "Candidate Matches",
-    statLinked: "Already Linked",
+    statCandidates: "Candidate match",
+    statLinked: "Linked",
+    mapKey: "Map key",
+    linkedShare: "{n}% linked",
     
     filterCountry: "Country",
     filterStatus: "Link Status",
     importRestrictedNote: "Wikidata items that are not in OSM yet are only shown to approved importers.",
     filterCategory: "Category",
-    searchPlaceholder: "Search by Arabic, English name or QID...",
+    searchPlaceholder: "Name or QID",
     
     statusAll: "All Statuses",
     statusMissing: "Missing in OSM (To Map)",
@@ -451,15 +461,14 @@ const TRANSLATIONS = {
     toggleMosquesNotice: "Mosques represent the vast majority; you can toggle them off to focus on other infrastructure.",
 
     // Basemaps
-    bmDark: "Dark Mode (Default)",
+    bmDark: "Dark",
     bmLight: "Light",
     bmStreets: "Streets",
     bmTopo: "Topo",
     bmSatellite: "Satellite",
     
     // Inspector & Actions
-    inspectorTitle: "Advanced Inspection Workbench",
-    inspectorEmpty: "Click any feature on the map to inspect details, tag presets, and mapping tools.",
+    inspectorEmpty: "Or pick any dot on the map.",
     wdSection: "Wikidata Entity Information",
     osmSection: "OpenStreetMap Status & Matching",
     
@@ -472,7 +481,7 @@ const TRANSLATIONS = {
     labelCommons: "Commons Photo",
     
     tagProposalTitle: "Suggested OSM Tags to Add:",
-    btnCopyTags: "Copy Tags to Clipboard",
+    btnCopyTags: "Copy tags",
     btnCopied: "Copied!",
     btnCopyItemLink: "Copy a link to this item",
     deepLinkRestrictedTitle: "Item not available",
@@ -497,6 +506,7 @@ const TRANSLATIONS = {
     btnExportJosmPresets: "JOSM Presets (XML)",
     btnOverpassTurbo: "Overpass Turbo Query",
     researchTitle: "External Research:",
+    otherTools: "Other tools:",
     searchGoogle: "Google Search",
     searchWikipedia: "Wikipedia",
     searchWikidata: "Wikidata",
@@ -517,7 +527,7 @@ const TRANSLATIONS = {
     noteSuccess: "Note successfully submitted to OpenStreetMap!",
 
     // Viewport Stats
-    toggleViewportStats: "Current Viewport Only",
+    toggleViewportStats: "In this view",
     inViewSuffix: "in view",
     viewportStatsActive: "Viewport stats active",
 
@@ -537,7 +547,7 @@ const TRANSLATIONS = {
 
     // Shortcuts
     btnShortcutsHelp: "Shortcuts ⌨️",
-    shortcutsTitle: "Power-User Keyboard Shortcuts",
+    shortcutsTitle: "Keyboard shortcuts",
     shortcutJosmZoom: "Load & Zoom in JOSM",
     shortcutJosmTags: "Push Tag to JOSM",
     shortcutId: "Edit in iD Editor",
@@ -545,7 +555,7 @@ const TRANSLATIONS = {
     shortcutVerify: "Live Overpass Verify",
     shortcutNext: "Next POI in List",
     shortcutPrev: "Previous POI in List",
-    shortcutBasemap: "Cycle Basemap (Dark/Sat/Streets)",
+    shortcutBasemap: "Previous or next basemap",
     shortcutHelp: "Show Shortcuts Cheatsheet",
 
     // Direct 1-Click OSM Linking
@@ -600,6 +610,7 @@ const TRANSLATIONS = {
 
     // History & What has been done Page
     historyPageTitle: "Changeset History & Activity Log",
+    historyBtn: "History",
     historyPageSubtitle: "All OpenStreetMap changesets and feature links created through this tool",
     historySearchPlaceholder: "Search history by feature name, QID, OSM ID, or Changeset ID...",
     historyFilterAll: "All",
@@ -620,8 +631,10 @@ const TRANSLATIONS = {
     shortcutHistory: "Open Changeset History",
 
     // Reverse QA Mode
-    modeForward: "Wikidata → OSM",
-    modeReverse: "OSM → Wikidata (Reverse QA)",
+    modeForward: "Link places",
+    modeForwardPath: "Wikidata → OSM",
+    modeReverse: "Check links",
+    modeReversePath: "OSM → Wikidata",
     statReverseTotal: "Total Tagged Features",
     statReverseBacklinks: "Missing Back-links",
     statReverseBroken: "Broken / Migration Tags",
@@ -735,7 +748,7 @@ const TRANSLATIONS = {
     xmlCopied: "Node XML copied. In JOSM, press Ctrl+V to paste.",
     qsCopied: "QuickStatements line copied:\n{qs}",
     noteFailed: "Couldn't submit the note: {error}",
-    directLinkUnavailable: "Direct linking is available for candidate (amber) matches or verified items.",
+    directLinkUnavailable: "Direct linking is available for candidate (orange) matches or verified items.",
     noCandidateToTag: "No candidate element selected to tag in JOSM.",
     noItemsToExport: "No filtered items to export.",
     noReverseItemsToExport: "No filtered Reverse QA items to export to QuickStatements.",
@@ -813,6 +826,7 @@ const TRANSLATIONS = {
     attrExportJosm: "Export JOSM presets (XML)",
     attrBasemap: "Basemap",
     attrClose: "Close",
+    attrInspector: "Selected place",
     attrImagePreview: "Image preview",
     attrNotePlaceholder: "Describe what needs fixing…",
     attrCommentPlaceholder: "Describe the edit…",

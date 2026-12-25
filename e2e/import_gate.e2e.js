@@ -71,10 +71,10 @@ test.describe('anonymous visitor', () => {
     expect(total).toBe(cand + linked);
   });
 
-  test('reverse mode keeps its (public) back-link stat card and drops the import note', async ({ page, baseURL }) => {
+  test('reverse mode shows its (public) back-link count in the map key and drops the import note', async ({ page, baseURL }) => {
     await setup(page, baseURL);
     await openApp(page, { lang: 'en', mode: 'reverse' });
-    await expect(page.locator('#stat-missing-card')).toBeVisible();
+    await expect(page.locator('.reverse-filter-btn[data-kind="missing_backlink"] b')).toHaveText(/[1-9]/);
     await expect(page.locator('#import-restricted-note')).toBeHidden();
   });
 
