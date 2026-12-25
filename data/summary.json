@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-24T11:13:18Z",
+  "updated_at": "2026-12-25T11:22:07Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
-  "total_items": 92976,
-  "total_missing": 83105,
-  "total_candidates": 5965,
+  "total_items": 92889,
+  "total_missing": 83015,
+  "total_candidates": 5968,
   "total_linked": 3906,
   "countries": {
     "KW": {
@@ -55,20 +55,20 @@
       "name_ar": "الإمارات العربية المتحدة",
       "file": "ae.json",
       "counts": {
-        "total": 4492,
+        "total": 4494,
         "missing": 2484,
-        "candidates": 785,
+        "candidates": 787,
         "linked": 1223,
-        "filtered_non_physical": 199
+        "filtered_non_physical": 198
       },
       "reverse_counts": {
-        "total_tagged": 1524,
+        "total_tagged": 1525,
         "missing_backlink": 970,
         "missing_backlink_high": 520,
         "missing_backlink_medium": 320,
         "missing_backlink_low": 130,
         "broken_osm_tag": 44,
-        "conflict": 208,
+        "conflict": 209,
         "review_gap": 566
       }
     },
@@ -99,11 +99,11 @@
       "name_ar": "المملكة العربية السعودية",
       "file": "sa.json",
       "counts": {
-        "total": 82606,
-        "missing": 76757,
-        "candidates": 4451,
+        "total": 82517,
+        "missing": 76667,
+        "candidates": 4452,
         "linked": 1398,
-        "filtered_non_physical": 4276
+        "filtered_non_physical": 4275
       },
       "reverse_counts": {
         "total_tagged": 3391,
@@ -139,23 +139,23 @@
       }
     }
   },
-  "total_filtered_non_physical": 6332,
+  "total_filtered_non_physical": 6330,
   "reverse_totals": {
-    "total_tagged": 6506,
+    "total_tagged": 6507,
     "missing_backlink": 3396,
     "missing_backlink_high": 1054,
     "missing_backlink_medium": 1568,
     "missing_backlink_low": 774,
     "broken_osm_tag": 118,
-    "conflict": 1235,
+    "conflict": 1236,
     "review_gap": 1801
   },
   "timings_s": {
-    "pbf_extract": 11.1,
-    "boundaries": 7.0,
-    "wikidata_sparql": 86.8,
-    "matching": 57.3,
-    "export": 0.5,
-    "reverse_qa": 78.4
+    "pbf_extract": 10.9,
+    "boundaries": 6.2,
+    "wikidata_sparql": 73.7,
+    "matching": 48.6,
+    "export": 0.4,
+    "reverse_qa": 74.8
   }
 }
