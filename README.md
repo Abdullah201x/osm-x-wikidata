@@ -41,7 +41,7 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 ### 2. 🔐 Dual OAuth 2.0 PKCE & In-App Writing
 
 * **OpenStreetMap OAuth 2.0 PKCE**: Authenticated changeset creation (API 0.6) with automatic token management, smart changeset comments, and optional dev sandbox toggle (`master.apis.dev.openstreetmap.org`).
-* **Wikidata OAuth 2.0 PKCE**: Direct in-app creation of `P11693`, `P10689`, and `P402` claims with `maxlag=5` throttling, conflict `baserevid` protection, upstream 429 backoff, and [EditGroups](https://editgroups.toolforge.org) batch links.
+* **Wikidata OAuth 2.0 PKCE**: Direct in-app creation of `P11693`, `P10689`, and `P402` claims with `maxlag` throttling (5 s by default, 300 s for single clicked edits), conflict `baserevid` protection, upstream 429 backoff, and [EditGroups](https://editgroups.toolforge.org) batch links.
 * **Pre-Flight Edit Preview**: Calls `/api/v1/edits/preview` before every write to verify live Wikidata and OSM element state.
 * **Batch Staging Queue**: Queue up to **25 items** per changeset or Wikidata batch with polite &ge;600 ms spacing and real-time progress indicators. No blind bulk bot writes.
 
@@ -239,7 +239,7 @@ docker compose -f deploy/docker-compose.coolify.yml up -d --build
 * **OSM Ground Truth Rule**: All candidate matches must be verified visually via aerial imagery or on-the-ground knowledge before uploading.
 * **No Blind Automated Edits**: Edits are staged for explicit human review. No automated bots.
 * **OSM Import Guidelines**: Adding missing features from Wikidata is governed by the [OSMF Import Guidelines](https://wiki.openstreetmap.org/wiki/Import/Guidelines). Read **[`docs/OSM_IMPORT_GUIDELINES.md`](docs/OSM_IMPORT_GUIDELINES.md)** before performing batch edits.
-* **Wikimedia Edit Policy**: All Wikidata edits use authenticated OAuth 2.0 PKCE with `maxlag=5` and `baserevid` collision guards.
+* **Wikimedia Edit Policy**: All Wikidata edits use authenticated OAuth 2.0 PKCE with `maxlag` (5 s by default, 300 s for single edits a person clicks) and `baserevid` collision guards.
 * **Tile Usage**: Map tiles come from Esri only (Dark/Light Gray, Streets, Topo, World Imagery, plus label overlays); no API key is needed. **Zero traffic is routed to `tile.openstreetmap.org`**.
 
 ---
