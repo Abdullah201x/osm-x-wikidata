@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added: worklist of missing Arabic articles (2026-12-25)
+- "Arabic articles needed" lists the places in the chosen country that have an English Wikipedia article but no linked Arabic one. It follows the current search and filters.
+- The "No Arabic article" filter shows only those places on the map and in the CSV export.
+- Their place panel links to Wikipedia's Content Translation tool, with the English article and Arabic name filled in. Nothing is published from the app.
+
 ### Added: English Wikipedia articles (2026-12-25)
 - The place panel links to the English article as well as the Arabic one, and "Has Wikipedia" counts both.
 - Suggested tags use `wikipedia=en:<Title>` when a place has no Arabic article. An existing `wikipedia` tag in OSM is never replaced.

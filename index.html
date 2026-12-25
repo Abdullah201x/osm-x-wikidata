@@ -204,6 +204,7 @@
             <div class="control-group">
               <div class="filter-chips-container">
                 <button id="chip-wiki" class="filter-chip" data-filter="wiki"><span data-i18n="chipHasWiki">مقال ويكيبيديا</span></button>
+                <button id="chip-missing-ar" class="filter-chip" data-filter="missing-ar"><span data-i18n="chipMissingAr">بلا مقال عربي</span></button>
                 <button id="chip-photo" class="filter-chip" data-filter="photo"><span data-i18n="chipHasPhoto">صورة كومنز</span></button>
                 <button id="chip-demolished" class="filter-chip active" data-filter="demolished"><span data-i18n="chipHideDemolished">إخفاء المهدم</span></button>
               </div>
@@ -244,6 +245,14 @@
                 </label>
               </div>
             </div>
+          </details>
+
+          <!-- Places with an English Wikipedia article but no Arabic one -->
+          <details id="ar-worklist" class="refine-panel" data-refine="ar-worklist">
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-i18n="arWorklistTitle">مقالات عربية ناقصة</span> <span class="refine-count" id="ar-worklist-count"></span></summary>
+            <p class="small-note" data-i18n="arWorklistNote">أماكن لها مقال إنجليزي دون مقال عربي مرتبط، ضمن عوامل التصفية الحالية. تأكد من عدم وجود المقال قبل كتابته.</p>
+            <ul id="ar-worklist-items" class="ar-worklist-items"></ul>
+            <p id="ar-worklist-more" class="small-note" hidden></p>
           </details>
         </div>
 

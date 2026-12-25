@@ -183,6 +183,13 @@ const MappingTools = {
     return title ? `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}` : "";
   },
 
+  /** Wikipedia's Content Translation tool, set to translate an English article into Arabic. */
+  getArabicTranslationUrl(enTitle, arTitle) {
+    const params = new URLSearchParams({ from: "en", to: "ar", page: enTitle });
+    if (arTitle) params.set("targettitle", arTitle);
+    return `https://ar.wikipedia.org/wiki/Special:ContentTranslation?${params}`;
+  },
+
   getWikipediaSearchUrl(name) {
     return `https://www.google.com/search?q=${encodeURIComponent(name)}+site%3Awikipedia.org`;
   },

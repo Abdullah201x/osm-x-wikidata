@@ -17,6 +17,7 @@ let searchQuery = "";
 
 // Quality Filter Chips
 let filterHasWiki = false;
+let filterMissingAr = false;
 let filterHasPhoto = false;
 let filterHideDemolished = true; // default true: hide demolished / destroyed
 let filterHideMosques = false;
@@ -877,8 +878,48 @@ function activeRefineCount() {
     const missing = defaults.filter((c) => !activeReverseConfidence.has(c)).length;
     return extra + missing;
   }
-  return (filterHasWiki ? 1 : 0) + (filterHasPhoto ? 1 : 0) + (filterHideDemolished ? 0 : 1)
+  return (filterHasWiki ? 1 : 0) + (filterMissingAr ? 1 : 0) + (filterHasPhoto ? 1 : 0) + (filterHideDemolished ? 0 : 1)
     + (6 - activeCategoryFilters.size);
+}
+
+/** Has an English Wikipedia article but no Arabic one. */
+const needsArabicArticle = (item) => !item[11] && !!item[15];
+
+const AR_WORKLIST_LIMIT = 200;
+
+/** The "Arabic articles needed" list: the filtered places that only have an English article. */
+function renderArabicWorklist() {
+  const list = document.getElementById("ar-worklist-items");
+  if (!list || currentMode === "reverse") return;
+  const items = filteredItems.filter(needsArabicArticle);
+  const count = items.length.toLocaleString("en-US");
+  document.getElementById("ar-worklist-count").textContent = count;
+
+  const more = document.getElementById("ar-worklist-more");
+  more.hidden = items.length > 0 && items.length <= AR_WORKLIST_LIMIT;
+  more.textContent = items.length ? i18n("arWorklistMore", { shown: AR_WORKLIST_LIMIT, n: count }) : i18n("arWorklistEmpty");
+
+  // Filtering runs on every keystroke, so build the rows only while the list is open.
+  if (!document.getElementById("ar-worklist").open) return list.replaceChildren();
+  items.sort((a, b) => a[15].localeCompare(b[15], "en"));
+  list.replaceChildren(...items.slice(0, AR_WORKLIST_LIMIT).map((item) => {
+    const row = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const title = document.createElement("bdi");
+    title.lang = "en";
+    title.textContent = item[15];
+    btn.append(title);
+    if (item[5]) {
+      const arabic = document.createElement("small");
+      arabic.lang = "ar";
+      arabic.textContent = item[5];
+      btn.append(arabic);
+    }
+    btn.addEventListener("click", () => selectItem(item));
+    row.append(btn);
+    return row;
+  }));
 }
 
 function updateWorkspaceChrome() {
@@ -1060,6 +1101,11 @@ function applyFilters() {
       continue;
     }
 
+    // Quality Filter: English article only
+    if (filterMissingAr && !needsArabicArticle(item)) {
+      continue;
+    }
+
     // Quality Filter: Has Photo
     if (filterHasPhoto && !image) {
       continue;
@@ -1084,6 +1130,7 @@ function applyFilters() {
     visibleBadge.innerText = filteredItems.length.toLocaleString("en-US");
   }
   updateWorkspaceChrome();
+  renderArabicWorklist();
 
   // Render on map
   MapController.renderItems(filteredItems, (item, marker) => {
@@ -1252,6 +1299,9 @@ function selectItem(item, marker = null, skipFly = false) {
   }
   if (item[15]) {
     wikiHtml += `<a href="${escapeHtml(MappingTools.getEnglishWikipediaUrl(item[15]))}" target="_blank" rel="noopener" class="btn btn-wiki">${icon("book")} ${t.labelWikipediaEn}</a>`;
+    if (needsArabicArticle(item)) {
+      wikiHtml += `<a href="${escapeHtml(MappingTools.getArabicTranslationUrl(item[15], nameAr))}" target="_blank" rel="noopener" class="btn btn-wiki btn-translate-ar">${icon("edit")} ${t.btnTranslateAr}</a>`;
+    }
   }
 
   // NSI Dissolution Alert Banner
@@ -1906,6 +1956,7 @@ function setLanguage(lang) {
   updateAuthUI();
   renderDataFreshness();
   if (summaryData) renderSummaryStats();
+  renderArabicWorklist();
 
   if (selectedItem) {
     const select = currentMode === "reverse" ? selectReverseItem : selectItem;
@@ -2143,6 +2194,16 @@ function setupEventListeners() {
       applyFilters();
     });
   }
+
+  const chipMissingAr = document.getElementById("chip-missing-ar");
+  if (chipMissingAr) {
+    chipMissingAr.addEventListener("click", () => {
+      filterMissingAr = !filterMissingAr;
+      chipMissingAr.classList.toggle("active", filterMissingAr);
+      applyFilters();
+    });
+  }
+  document.getElementById("ar-worklist")?.addEventListener("toggle", renderArabicWorklist);
 
   const chipPhoto = document.getElementById("chip-photo");
   if (chipPhoto) {

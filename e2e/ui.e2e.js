@@ -123,6 +123,23 @@ test.describe('interactions', () => {
     await expect(page).not.toHaveURL(/Q\d+/);
   });
 
+  test('the Arabic articles list opens a place with its English article and a translate link', async ({ page, baseURL }) => {
+    const guard = await guardPage(page, baseURL);
+    await openApp(page, { lang: 'en' });
+    await page.locator('#ar-worklist > summary').click();
+    const rows = page.locator('#ar-worklist-items button');
+    await expect(rows.first()).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await rows.first().click();
+    const links = page.locator('#inspector-content .btn-wiki');
+    await expect(links).toHaveCount(2);
+    await expect(links.first()).toHaveAttribute('href', /^https:\/\/en\.wikipedia\.org\/wiki\/./);
+    await expect(links.last()).toHaveAttribute('href', /ContentTranslation\?from=en&to=ar&page=./);
+    expect(guard.seen.pageErrors).toEqual([]);
+    expect(await guard.collectCsp()).toEqual([]);
+  });
+
   // Regression: switching language passed the reverse item to the forward panel, which threw.
   test('switching language keeps the selected Reverse QA item open', async ({ page, baseURL }) => {
     test.skip(test.info().project.name === 'mobile', 'the place panel covers the language button on phones');
