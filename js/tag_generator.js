@@ -55,27 +55,29 @@ const TagGenerator = {
   },
 
   /**
-   * Turns an Arabic Wikipedia article URL into an OSM `wikipedia=ar:<Title>` value.
+   * Turns an Arabic Wikipedia article URL into an OSM `wikipedia=ar:<Title>` value,
+   * or falls back to `en:<Title>` when only an English article title is known.
    * wikipedia=* is optional enrichment, so a malformed URL is skipped (and logged)
-   * rather than blocking the edit; returns null in that case.
+   * rather than blocking the edit; returns null when there is no fallback either.
    */
-  wikipediaTag(wikiUrl) {
-    if (!wikiUrl) return null;
+  wikipediaTag(wikiUrl, enTitle) {
+    const fallback = enTitle ? `en:${enTitle}` : null;
+    if (!wikiUrl) return fallback;
     try {
       // URLs encode spaces as "_"; OSM wants the human title with real spaces.
       const article = decodeURIComponent(new URL(wikiUrl).pathname.replace(/^\/wiki\//, ""))
         .replace(/_/g, " ")
         .trim();
-      return article ? `ar:${article}` : null;
+      return article ? `ar:${article}` : fallback;
     } catch (err) {
       console.warn("Skipping wikipedia tag; unparseable article URL:", wikiUrl, err);
-      return null;
+      return fallback;
     }
   },
 
   /**
    * Generates a dictionary of OSM tags for a given Wikidata item tuple.
-   * item tuple: [0:qid_num, 1:lat, 2:lon, 3:cat, 4:status, 5:name_ar, 6:name_en, 7:p31, 8:osm_ref, 9:cand_info, 10:image, 11:wiki_ar, 12:website, 13:dissolved, 14:social]
+   * item tuple: [0:qid_num, 1:lat, 2:lon, 3:cat, 4:status, 5:name_ar, 6:name_en, 7:p31, 8:osm_ref, 9:cand_info, 10:image, 11:wiki_ar, 12:website, 13:dissolved, 14:social, 15:wiki_en title (added in memory by app.js)]
    */
   generateTags(item) {
     const qid = `Q${item[0]}`;
@@ -103,7 +105,7 @@ const TagGenerator = {
 
     tags["wikidata"] = qid;
 
-    const wikipedia = this.wikipediaTag(wikiAr);
+    const wikipedia = this.wikipediaTag(wikiAr, item[15]);
     if (wikipedia) tags["wikipedia"] = wikipedia;
 
     // NSI Attribute: Official website

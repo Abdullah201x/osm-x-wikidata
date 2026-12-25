@@ -272,6 +272,14 @@ async function loadCountry(code) {
     if (!res.ok) throw new Error(`Could not load ${ImportAccess.datasetUrl(currentCountry)}`);
     const dataset = await res.json();
     if (signal.aborted) return;
+    // English article titles ship beside the fixed 15-slot rows; put them in slot 15 in memory.
+    const enTitles = dataset.wikipedia_en;
+    if (enTitles) {
+      for (const it of dataset.items) {
+        const title = enTitles[`Q${it[0]}`];
+        if (title) it[15] = title;
+      }
+    }
     loadedDataset = dataset;
     window.loadedDataset = loadedDataset;
 
@@ -1048,7 +1056,7 @@ function applyFilters() {
     }
 
     // Quality Filter: Has Wikipedia
-    if (filterHasWiki && !wikiAr) {
+    if (filterHasWiki && !wikiAr && !item[15]) {
       continue;
     }
 
@@ -1241,6 +1249,9 @@ function selectItem(item, marker = null, skipFly = false) {
   let wikiHtml = "";
   if (wikiAr) {
     wikiHtml = `<a href="${escapeHtml(wikiAr)}" target="_blank" rel="noopener" class="btn btn-wiki">${icon("book")} ${t.labelWikipedia}</a>`;
+  }
+  if (item[15]) {
+    wikiHtml += `<a href="${escapeHtml(MappingTools.getEnglishWikipediaUrl(item[15]))}" target="_blank" rel="noopener" class="btn btn-wiki">${icon("book")} ${t.labelWikipediaEn}</a>`;
   }
 
   // NSI Dissolution Alert Banner
@@ -1598,7 +1609,7 @@ window.openSingleLinkModal = function(osmRef, qid, featureName, callback) {
   // Extract extra tags (like wikipedia)
   let extraTags = {};
   if (selectedItem && `Q${selectedItem[0]}` === cleanQid) {
-    const wikipedia = TagGenerator.wikipediaTag(selectedItem[11]);
+    const wikipedia = TagGenerator.wikipediaTag(selectedItem[11], selectedItem[15]);
     if (wikipedia) extraTags.wikipedia = wikipedia;
   }
 
@@ -1725,7 +1736,7 @@ window.toggleCandidateBatch = function(osmRef, qid, candidateName = "") {
     }
 
     const extraTags = {};
-    const wikipedia = TagGenerator.wikipediaTag(itemData[11]);
+    const wikipedia = TagGenerator.wikipediaTag(itemData[11], itemData[15]);
     if (wikipedia) extraTags.wikipedia = wikipedia;
 
     if (typeof BatchManager !== "undefined") {

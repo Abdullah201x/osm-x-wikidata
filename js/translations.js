@@ -56,7 +56,8 @@ const TRANSLATIONS = {
     labelNameEn: "الاسم الإنجليزي:",
     labelP31: "النوع (P31):",
     labelCoords: "الإحداثيات:",
-    labelWikipedia: "مقال ويكيبيديا",
+    labelWikipedia: "ويكيبيديا العربية",
+    labelWikipediaEn: "ويكيبيديا الإنجليزية",
     labelCommons: "صورة كومنز",
     
     tagProposalTitle: "الوسوم المقترحة للإضافة إلى OSM:",
@@ -477,7 +478,8 @@ const TRANSLATIONS = {
     labelNameEn: "English Name:",
     labelP31: "Instance Of (P31):",
     labelCoords: "Coordinates:",
-    labelWikipedia: "Wikipedia Article",
+    labelWikipedia: "Arabic Wikipedia",
+    labelWikipediaEn: "English Wikipedia",
     labelCommons: "Commons Photo",
     
     tagProposalTitle: "Suggested OSM Tags to Add:",

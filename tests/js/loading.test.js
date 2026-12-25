@@ -36,6 +36,15 @@ it('ignores a delayed country response even if fetch ignores abort', async () =>
   expect(window.loadedDataset.country).toBe('BH');
 });
 
+it('puts English article titles in slot 15 of the matching rows', async () => {
+  app.__app.set({ currentMode: 'forward' });
+  const row = (qid) => [qid, 24, 46, 1, 2, '', 'x', '', 'n1', '', '', '', '', '', ''];
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(
+    jsonResponse({ country: 'BH', items: [row(1), row(2)], wikipedia_en: { Q2: 'Manama' } })));
+  await app.loadCountry('bh');
+  expect(window.loadedDataset.items.map((it) => it[15])).toEqual([undefined, 'Manama']);
+});
+
 it('does not replace reverse summary badges with forward viewport counts', () => {
   app.__app.set({ currentMode: 'reverse' });
   document.body.innerHTML = '<span id="stat-missing-inview">High</span>';
