@@ -23,7 +23,7 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 * **Mode A: Forward Conflation (Wikidata &rarr; OSM)**:
   * Shows Wikidata entities that already exist in OSM (link candidates and linked items) to everyone.
   * **Import gate:** Wikidata entities that are *missing* in OSM (new-node creation, JOSM presets, MapRoulette export) are shown only to OSM users the maintainer has approved. Anonymous visitors load the much smaller `data/<cc>_linkable.json`; approved importers (OSM uid in `OSMWD_IMPORT_ALLOWLIST`, verified server-side through `/api/v1/me`) load the full `data/<cc>.json`.
-  * **Machine Learning Conflation**: Employs a trained `HistGradientBoostingClassifier` (ROC-AUC 0.996) evaluated on strictly local spatial neighborhoods (10 m–400 m) to predict match probabilities with AI confidence percentages.
+  * **Machine Learning Conflation**: Employs a trained `HistGradientBoostingClassifier` (held-out ROC-AUC about 0.96) evaluated on strictly local spatial neighborhoods (10 m–400 m) to predict match probabilities with AI confidence percentages.
   * **Physicality & Ground Truth Guard**: Automatically filters out 6,200+ non-physical entities (events, disasters, pandemics, timelines, administrative lists) ensuring strict adherence to OSM's Ground Truth rule.
   * **Arabic Linguistic Normalization**: Advanced NLP normalization handles spelling variants (`الـ` prefix, hamza variants `أ/إ/آ`, taa marbuta `ة/ه`, and mosque synonyms `جامع/مسجد`).
   * **1-Click Tag Presets**: Pre-fills tags for hundreds of entity types across all GCC states.

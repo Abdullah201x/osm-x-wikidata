@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed: matcher confused stations with their stop points (2026-12-25)
+- The candidate matcher had no rule for railway and metro stations, so a station scored the same as its `railway=stop` or platform. It now prefers the station element. Car parks and helipads no longer count as the place they are named after, and hotels no longer match cafés, banks or shops as the same type.
+- Retraining had started to fail the 0.90 precision gate as more stations were mapped. Held-out averages over six samples of the 2026-12-10 data, compared with three samples before the change: precision@0.60 0.901 (was 0.878), recall 0.889 (0.870), top-1 picker precision 0.946 (0.920).
+- The README quoted an in-sample ROC-AUC (0.996); it now gives the held-out figure.
+
 ### Added: worklist of missing Arabic articles (2026-12-25)
 - "Arabic articles needed" lists the places in the chosen country that have an English Wikipedia article but no linked Arabic one. It follows the current search and filters.
 - The "No Arabic article" filter shows only those places on the map and in the CSV export.
