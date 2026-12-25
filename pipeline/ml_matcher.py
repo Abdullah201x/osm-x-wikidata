@@ -41,6 +41,22 @@ def lat_lon_distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
     dx = (lon2 - lon1) * M_PER_DEG_LON
     return math.sqrt(dx * dx + dy * dy)
 
+# Railway, metro and light-rail station classes. Tram stops are left out: a stop is the right element for them.
+STATION_CLASSES = frozenset({'Q55488', 'Q928830', 'Q11670533', 'Q22808403', 'Q22808404', 'Q63979268'})
+STATION_TAGS = frozenset({('railway', 'station'), ('railway', 'halt'), ('public_transport', 'station'), ('building', 'train_station')})
+# Parts of a station that share its name but are separate OSM elements.
+STATION_PART_TAGS = frozenset({
+    ('railway', 'stop'), ('railway', 'platform'), ('railway', 'subway_entrance'),
+    ('public_transport', 'stop_position'), ('public_transport', 'platform'),
+})
+HOTEL_CLASS = 'Q27686'
+# Facilities named after the place they serve, with the only Wikidata class each may match.
+ACCESSORY_TAGS = {
+    ('amenity', 'parking'): 'Q6501349',
+    ('amenity', 'parking_entrance'): 'Q6501349',
+    ('aeroway', 'helipad'): 'Q502074',
+}
+
 def compute_category_compatibility(cat_id: int, p31: str, main_k: str, main_v: str) -> float:
     """
     Computes compatibility score between Wikidata entity class/category and OSM primary tag.
@@ -51,6 +67,15 @@ def compute_category_compatibility(cat_id: int, p31: str, main_k: str, main_v: s
     """
     if not main_k:
         return 0.0
+
+    tag = (main_k, main_v)
+    if tag in ACCESSORY_TAGS:
+        return 1.0 if p31 == ACCESSORY_TAGS[tag] else -1.0
+    if p31 in STATION_CLASSES:
+        if tag in STATION_TAGS:
+            return 1.0
+        if tag in STATION_PART_TAGS:
+            return -1.0
 
     # Worship (cat 6)
     if cat_id == 6 or p31 in ('Q32815', 'Q16970'):
@@ -91,6 +116,12 @@ def compute_category_compatibility(cat_id: int, p31: str, main_k: str, main_v: s
 
     # Tourism & Commercial (cat 5)
     elif cat_id == 5:
+        if p31 == HOTEL_CLASS:
+            if tag in (('tourism', 'hotel'), ('building', 'hotel')):
+                return 1.0
+            # A café, bank or shop inside a hotel often carries the hotel's name.
+            if main_k == 'shop' or (main_k == 'amenity' and main_v in ('restaurant', 'cafe', 'bank', 'fuel')):
+                return -1.0
         if main_k in ('tourism', 'shop', 'leisure', 'amenity') and main_v in ('hotel', 'mall', 'supermarket', 'fuel', 'bank', 'restaurant', 'cafe', 'stadium', 'park'):
             return 1.0
 

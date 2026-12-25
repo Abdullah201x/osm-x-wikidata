@@ -54,6 +54,31 @@ def test_category_compatibility():
     assert compute_category_compatibility(1, "Q10", "", "") == 0.0
 
 
+def test_station_compatibility():
+    for p31 in ("Q55488", "Q11670533", "Q22808403", "Q22808404", "Q63979268"):
+        assert compute_category_compatibility(5, p31, "railway", "station") == 1.0
+        # The stop point and platform share the station's name but are not the station
+        assert compute_category_compatibility(5, p31, "railway", "stop") == -1.0
+        assert compute_category_compatibility(5, p31, "public_transport", "stop_position") == -1.0
+    # A tram stop item may belong on a stop
+    assert compute_category_compatibility(5, "Q2175765", "railway", "stop") == 0.0
+
+
+def test_facility_named_after_a_place_is_not_the_place():
+    assert compute_category_compatibility(5, "Q27686", "aeroway", "helipad") == -1.0
+    assert compute_category_compatibility(6, "Q32815", "amenity", "parking") == -1.0
+    assert compute_category_compatibility(5, "Q6501349", "amenity", "parking") == 1.0
+
+
+def test_hotel_compatibility():
+    assert compute_category_compatibility(5, "Q27686", "tourism", "hotel") == 1.0
+    assert compute_category_compatibility(5, "Q27686", "building", "hotel") == 1.0
+    assert compute_category_compatibility(5, "Q27686", "amenity", "cafe") == -1.0
+    assert compute_category_compatibility(5, "Q27686", "shop", "mall") == -1.0
+    # Other commercial items keep the broad rule
+    assert compute_category_compatibility(5, "Q30022", "amenity", "cafe") == 1.0
+
+
 def test_ml_model_loads_from_joblib():
     assert os.path.exists(MODEL_FILE), f"Committed ML model missing at {MODEL_FILE}"
     clf = load_or_train_matcher()
