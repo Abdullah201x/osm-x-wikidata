@@ -274,7 +274,7 @@ describe('maxlag and rate-limit handling', () => {
       return new URLSearchParams(writeCalls(calls)[0].init.body).get('maxlag');
     };
     expect(await sentMaxlag({})).toBe('5');
-    expect(await sentMaxlag({ maxlag: WikidataEdit.MAXLAG_INTERACTIVE_SECONDS })).toBe('15');
+    expect(await sentMaxlag({ maxlag: WikidataEdit.MAXLAG_INTERACTIVE_SECONDS })).toBe('300');
   });
 
   it('reports the HTTP status and Retry-After when persistently rate-limited', async () => {

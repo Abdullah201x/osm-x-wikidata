@@ -68,9 +68,9 @@ const WikidataEdit = {
   // Strict default (also used by the batch queue). Wikidata counts Query Service (WDQS)
   // lag in maxlag, and that regularly sits above 5 s for hours.
   MAXLAG_SECONDS: 5,
-  // A single edit a person just clicked is not bulk load, so it tolerates more lag
-  // (Wikidata's own web UI sends no maxlag for human edits).
-  MAXLAG_INTERACTIVE_SECONDS: 15,
+  // A single edit a person just clicked is not bulk load. WDQS lag (counted in maxlag) often
+  // exceeds 15 s for long stretches, so the limit is generous (Wikidata's own web UI sends none).
+  MAXLAG_INTERACTIVE_SECONDS: 300,
   MAX_ATTEMPTS: 4,
   MAX_RETRY_WAIT_SECONDS: 60,
 
