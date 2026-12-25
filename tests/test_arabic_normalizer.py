@@ -118,3 +118,12 @@ def test_empty_and_none_handling():
     assert string_similarity(None, None) == 0.0
     assert strip_serial_suffix("") == ""
     assert transliterate_ar_to_en("") == ""
+
+
+def test_different_serial_numbers_are_not_the_same_name():
+    assert match_names_composite("مدرسة 12", "", "مدرسة 13", "") < 0.60
+    assert match_names_composite("", "School 12", "", "School 13") < 0.60
+    assert match_names_composite("مدرسة ١٢", "School 12", "مدرسة ١٣", "School 13") < 0.60
+    # Same number in either digit script, or a number on one side only, still matches
+    assert match_names_composite("مدرسة ١٢", "", "مدرسة 12", "") >= 0.95
+    assert match_names_composite("جامع الرمال 1", "", "جامع الرمال", "") >= 0.95

@@ -5,11 +5,13 @@ Reverse QA Search and Filter Endpoint.
 from typing import Literal, Optional
 from fastapi import APIRouter, Request, Query, HTTPException
 
+from app.limiter import limiter
 from app.store import KNOWN_KINDS
 
 router = APIRouter(prefix="/api/v1", tags=["reverse"])
 
 @router.get("/reverse")
+@limiter.limit("120/minute")
 def get_reverse_items(
     request: Request,
     cc: Literal["sa", "ae", "kw", "qa", "bh", "om"] = Query("sa", description="GCC Country Code (sa, ae, kw, qa, bh, om)"),

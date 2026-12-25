@@ -186,6 +186,27 @@ describe('token lifecycle', () => {
     expect(WikidataAuth.isAuthenticated()).toBe(false);
   });
 
+  it('keeps the session when the refresh is rate-limited (429)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    setSession({ expiresAt: Date.now() - 1000 });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({}, { status: 429 })));
+    expect(await WikidataAuth.ensureAccessToken()).toBeNull();
+    expect(localStorage.getItem('wd_refresh_token')).toBe('RT');
+  });
+
+  it('uses the session another tab refreshed instead of wiping it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    setSession({ expiresAt: Date.now() - 1000 });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      localStorage.setItem('wd_access_token', 'AT2');
+      localStorage.setItem('wd_refresh_token', 'RT2');
+      localStorage.setItem('wd_token_expires_at', String(Date.now() + 3600_000));
+      return jsonResponse({}, { status: 400 });
+    }));
+    expect(await WikidataAuth.ensureAccessToken()).toBe('AT2');
+    expect(localStorage.getItem('wd_refresh_token')).toBe('RT2');
+  });
+
   it('keeps the session on a transient 5xx so the user can retry', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     setSession({ expiresAt: Date.now() - 1000 });

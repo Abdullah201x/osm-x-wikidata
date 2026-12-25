@@ -3,6 +3,7 @@ import { loadScript, jsonResponse } from './load-script.js';
 
 let WikidataEdit, WikidataAuth;
 beforeAll(() => {
+  loadScript('translations.js', ['TRANSLATIONS', 'i18n']);
   WikidataAuth = loadScript('wikidata_auth.js', ['WikidataAuth']).WikidataAuth;
   WikidataEdit = loadScript('wikidata_edit.js', ['WikidataEdit']).WikidataEdit;
 });
@@ -40,6 +41,7 @@ function routeFetch(routes) {
 const okPreview = () => jsonResponse(PREVIEW);
 const csrf = () => jsonResponse({ query: { tokens: { csrftoken: 'CSRF+\\' + 'x' } } });
 const created = () => jsonResponse({ claim: { id: 'Q1$abc' }, success: 1 });
+const liveItem = (claims = {}) => () => jsonResponse({ entities: { Q1: { id: 'Q1', lastrevid: 777, claims } } });
 const writeCalls = (calls) => calls.filter((c) => c.init.method === 'POST' && c.url.includes('wikidata.org'));
 
 describe('getCsrfToken', () => {
@@ -313,13 +315,14 @@ describe('maxlag and rate-limit handling', () => {
 
 describe('addCoordinateStatement (P625)', () => {
   it('writes a P625 globecoordinate claim and attaches an OSM reference', async () => {
-    const calls = routeFetch([['meta=tokens', csrf], ['crossorigin=1', created]]);
+    const calls = routeFetch([['meta=tokens', csrf], ['action=wbgetentities', liveItem()], ['crossorigin=1', created]]);
     const res = await WikidataEdit.addCoordinateStatement('Q1', 24.7136, 46.6753, 'node', 99);
     expect(res.success).toBe(true);
     expect(res.referenced).toBe(true);
     const [claimCall, refCall] = writeCalls(calls);
     const claimBody = new URLSearchParams(claimCall.init.body);
     expect(claimBody.get('property')).toBe('P625');
+    expect(claimBody.get('baserevid')).toBe('777');
     expect(JSON.parse(claimBody.get('value'))).toEqual({
       latitude: 24.7136,
       longitude: 46.6753,
@@ -353,7 +356,7 @@ describe('attachReferenceToStatement, addAdminEntityStatement, and searchAdminEn
   });
 
   it('adds a P131 administrative entity statement and attaches an OSM reference', async () => {
-    const calls = routeFetch([['meta=tokens', csrf], ['crossorigin=1', created]]);
+    const calls = routeFetch([['meta=tokens', csrf], ['action=wbgetentities', liveItem()], ['crossorigin=1', created]]);
     const res = await WikidataEdit.addAdminEntityStatement('Q1', 'Q3692', 'node', 99);
     expect(res).toMatchObject({ success: true, referenced: true, p131Qid: 'Q3692' });
     const [claimCall, refCall] = writeCalls(calls);
@@ -420,5 +423,86 @@ describe('batch ids and resolved-state storage', () => {
     const h = WikidataEdit.getEditHistory();
     expect(h).toHaveLength(300);
     expect(h[0].n).toBe(304);
+  });
+});
+
+describe('writes with an unknown outcome are never repeated', () => {
+  const REST = '/rest.php/wikibase';
+  const lost = {
+    'a dropped connection': () => { throw new TypeError('Failed to fetch'); },
+    'HTTP 504': () => jsonResponse('gateway', { status: 504 }),
+    'HTTP 503 without Retry-After': () => jsonResponse('', { status: 503 }),
+    'an unreadable body': () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => { throw new SyntaxError('bad json'); } }),
+    'an internal API error': () => jsonResponse({ error: { code: 'internal_api_error_DBQueryError' } }),
+    'a body without the claim': () => jsonResponse({ success: 1 }),
+  };
+  /** Previews answer in order; the last one repeats. */
+  const run = (previews, write, rest = () => jsonResponse({ id: 'Q1$rest' })) => routeFetch([
+    ['/api/v1/edits/preview', () => (previews.length > 1 ? previews.shift() : previews[0])()],
+    ['meta=tokens', csrf],
+    [REST, rest],
+    ['crossorigin=1', write],
+  ]);
+  const linked = () => jsonResponse({ ...PREVIEW, status: 'already_linked' });
+
+  it.each(Object.entries(lost))('backlink: %s surfaces an error when the re-check does not find the claim', async (_name, write) => {
+    const calls = run([okPreview], write);
+    await expect(WikidataEdit.addOsmBacklink('Q1', 'node', 1)).rejects.toMatchObject({ unconfirmed: true });
+    expect(writeCalls(calls)).toHaveLength(1);
+    expect(WikidataEdit.getResolvedMap()).toEqual({});
+  });
+
+  it('backlink: reports the claim as present when the re-check finds it', async () => {
+    const calls = run([okPreview, linked], lost['HTTP 504']);
+    expect(await WikidataEdit.addOsmBacklink('Q1', 'node', 1)).toMatchObject({ success: true, method: 'already_linked' });
+    expect(writeCalls(calls)).toHaveLength(1);
+  });
+
+  it('backlink: a failed re-check is an error, not a success', async () => {
+    const calls = run([okPreview, () => jsonResponse({}, { status: 502 })], lost['HTTP 504']);
+    await expect(WikidataEdit.addOsmBacklink('Q1', 'node', 1)).rejects.toMatchObject({ unconfirmed: true });
+    expect(writeCalls(calls)).toHaveLength(1);
+  });
+
+  it('backlink: an edit conflict does not fall back to REST', async () => {
+    const calls = run([okPreview], () => jsonResponse({ error: { code: 'editconflict', info: 'Edit conflict' } }));
+    await expect(WikidataEdit.addOsmBacklink('Q1', 'node', 1)).rejects.toThrow('Edit conflict');
+    expect(calls.some((c) => c.url.includes(REST))).toBe(false);
+  });
+
+  it('backlink: a lost REST answer is surfaced as unconfirmed too', async () => {
+    run([okPreview], () => jsonResponse({ error: { code: 'badtoken' } }), lost['a dropped connection']);
+    await expect(WikidataEdit.addOsmBacklink('Q1', 'node', 1)).rejects.toMatchObject({ unconfirmed: true });
+  });
+
+  const adders = [
+    ['P625', () => WikidataEdit.addCoordinateStatement('Q1', 24, 46, 'node', 9)],
+    ['P131', () => WikidataEdit.addAdminEntityStatement('Q1', 'Q3692', 'node', 9)],
+  ];
+
+  it.each(adders)('%s: a retry after a lost answer finds the saved claim and does not duplicate it', async (prop, add) => {
+    const claims = {};
+    const calls = routeFetch([['meta=tokens', csrf], ['action=wbgetentities', liveItem(claims)], ['crossorigin=1', () => {
+      claims[prop] = [{ id: 'Q1$saved' }];
+      throw new TypeError('Failed to fetch');
+    }]]);
+    await expect(add()).rejects.toMatchObject({ unconfirmed: true });
+    await expect(add()).rejects.toMatchObject({ code: 'STATEMENT_EXISTS' });
+    expect(writeCalls(calls)).toHaveLength(1);
+    expect(WikidataEdit.getEditHistory()).toEqual([]);
+  });
+
+  const unreadable = [
+    () => jsonResponse({}, { status: 503 }),
+    () => jsonResponse({ error: { code: 'no-such-entity', info: 'gone' } }),
+    () => jsonResponse({ entities: { Q1: { id: 'Q1', missing: '' } } }),
+    () => jsonResponse({ entities: { Q1: { id: 'Q2', lastrevid: 5, claims: {}, redirects: { from: 'Q1', to: 'Q2' } } } }),
+  ];
+  it.each(adders)('%s: writes nothing when the live check fails', async (_prop, add) => {
+    for (const answer of unreadable) {
+      const calls = routeFetch([['meta=tokens', csrf], ['action=wbgetentities', answer], ['crossorigin=1', created]]);
+      await expect(add()).rejects.toThrow();
+      expect(writeCalls(calls)).toHaveLength(0);
+    }
   });
 });

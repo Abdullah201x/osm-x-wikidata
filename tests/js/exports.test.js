@@ -201,20 +201,19 @@ describe('JOSM remote control', () => {
   });
 
   it('selects the element in load_and_zoom using the long type name', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({});
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', fetchMock);
     await MappingTools.josmLoadAndZoom(24, 46, 'n99');
     expect(fetchMock.mock.calls[0][0]).toContain('http://127.0.0.1:8111/load_and_zoom?');
     expect(fetchMock.mock.calls[0][0]).toContain('&select=node99');
   });
 
-  it('passes the wikidata tag and the OSM object URL to add_tags', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({});
+  it('loads the element with the wikidata tag through load_object', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', fetchMock);
     await MappingTools.josmAddTags('w5', 'Q7');
     const url = fetchMock.mock.calls[0][0];
-    expect(url).toContain('add_tags?tags=wikidata%3DQ7');
-    expect(url).toContain(encodeURIComponent('https://www.openstreetmap.org/way/5'));
+    expect(url).toBe('http://127.0.0.1:8111/load_object?objects=way5&addtags=wikidata%3DQ7');
   });
 
   it('shows an error toast and resolves false when JOSM is not running', async () => {
@@ -225,5 +224,61 @@ describe('JOSM remote control', () => {
     const toast = document.querySelector('#toast-region .toast--error');
     expect(toast.getAttribute('role')).toBe('alert');
     expect(toast.textContent).toContain('JOSM');
+  });
+});
+
+describe('exports and tools report problems', () => {
+  const toasts = () => document.querySelectorAll('#toast-region .toast');
+  beforeEach(() => {
+    globalThis.currentLang = 'en';
+    loadScript('translations.js', ['TRANSLATIONS', 'i18n']);
+    loadScript('notify.js', ['Notify']).Notify.clear();
+  });
+
+  it('reports a request JOSM refuses', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }));
+    expect(await MappingTools.josmAddTags('w5', 'Q7')).toBe(false);
+    expect(await MappingTools.josmLoadAndZoom(24, 46)).toBe(false);
+    expect(toasts()).toHaveLength(2);
+    expect(toasts()[0].textContent).toContain('403');
+  });
+
+  it('does not call JOSM without an element to tag', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await MappingTools.josmAddTags('', 'Q7')).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(toasts()).toHaveLength(1);
+  });
+
+  it('says when the preset export leaves items out', () => {
+    MappingTools.exportJosmPresets(Array.from({ length: 3001 }, () => items[0]), 'SA');
+    expect(toasts()).toHaveLength(1);
+    expect(toasts()[0].textContent).toContain('3000 of 3001');
+  });
+
+  it('writes formula-like labels as text in the CSV', () => {
+    MappingTools.exportCsv([[1, -24, 46, 5, 0, '=HYPERLINK("x")', '@SUM(1)', '', '', '-1', '', '', '', '']], 'SA');
+    const row = download.mock.calls[0][1].split('\n')[1];
+    expect(row).toContain(`"'=HYPERLINK(""x"")","'@SUM(1)"`);
+    expect(row).toContain(`"'-1"`);
+    expect(row.startsWith('Q1,-24,46,')).toBe(true);
+  });
+});
+
+describe('Overpass category clause', () => {
+  it.each([
+    [{ man_made: 'water_well' }, 'nwr["man_made"="water_well"]'],
+    [{ boundary: 'protected_area' }, 'nwr["boundary"="protected_area"]'],
+  ])('%j is searched by its own tag', (tags, clause) => {
+    const q = MappingTools.generateOverpassQuery([1, 24, 46, 3, 0, 'n', ''], tags);
+    expect(q).toContain(clause);
+    expect(q).not.toContain('place_of_worship');
+  });
+
+  it('leaves the category out when no known tag exists', () => {
+    const q = MappingTools.generateOverpassQuery([1, 24, 46, 3, 0, 'n', ''], {});
+    expect(q).toContain('  nwr["name"="n"];\n);');
+    expect(q).not.toContain('""');
   });
 });

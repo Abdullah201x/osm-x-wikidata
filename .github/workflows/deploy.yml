@@ -4,6 +4,7 @@ name: Deploy
 # git webhook: nothing redeploys on push. This workflow is the only automatic deploy path.
 # It runs after CI (code pushes) or the data refresh (bot data commits, which do not
 # trigger `push` workflows) finishes green on main, then proves the new build is live.
+# The gate job keeps a green data refresh from shipping code whose own CI is red or running.
 
 on:
   workflow_run:
@@ -21,10 +22,49 @@ env:
   SERVICE_UUID: wxlmccgoeqyzdt9mhzd7ty1m
 
 jobs:
-  deploy:
+  gate:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: pick
+        name: Pick main if its newest code commit passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          CI_SHA: ${{ github.event.workflow_run.name == 'CI' && github.event.workflow_run.head_sha || '' }}
+        run: |
+          head=$(git rev-parse HEAD)
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            # Only skip generated outputs from update-data.yml, regardless of commit author.
+            code=$(git log -1 --first-parent --format=%H -- . ':(exclude,glob)data/*.json' ':(exclude)pipeline/ml_matcher_model.joblib')
+            test -n "$code"
+            if [ "$code" != "$CI_SHA" ]; then
+              green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$code&branch=main&event=push&status=success" --jq .total_count)
+              if [ "$green" -eq 0 ]; then
+                echo "::warning::Not deploying: no successful CI run for $code. It deploys once its CI is green."
+                exit 0
+              fi
+            fi
+          fi
+          echo "sha=$head" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -35,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
       - id: revision
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

@@ -182,11 +182,15 @@ def test_old_cache_is_migrated_without_losing_rows(cache, monkeypatch):
 
     wf.init_cache_db()
     wf.init_cache_db()  # running again changes nothing
-    monkeypatch.setattr(wf, "fetch_sparql", lambda q: [_binding("Q7", "Muscat")])
+    # Such rows are incomplete, so they are only used when the query for fresh ones fails
+    monkeypatch.setattr(wf, "fetch_sparql", lambda q: None)
     [item] = wf.fetch_country_wikidata("OM")
     assert (item["qid"], item["name_en"], item["osm_id"], item["lat"]) == ("Q7", "Muscat", "n1", 23.5)
+    monkeypatch.setattr(wf, "fetch_sparql", lambda q: [_binding("Q7", "Muscat"), _binding("Q8")])
+    assert len(wf.fetch_country_wikidata("OM")) == 2
     wf.fetch_country_wikidata("AE", force_refresh=True)
-    assert len(wf.fetch_country_wikidata("OM")) == 1
+    monkeypatch.setattr(wf, "fetch_sparql", lambda q: pytest.fail("the cache is complete now"))
+    assert len(wf.fetch_country_wikidata("OM")) == 2
 
 
 def test_saudi_mosque_queries_cover_every_qid_once(cache, monkeypatch):
@@ -202,3 +206,34 @@ def test_saudi_mosque_queries_cover_every_qid_once(cache, monkeypatch):
     assert sorted(d for q in mosque for d in re.findall(r'STRENDS\(STR\(\?item\), "(\d)"\)', q)) == list("0123456789")
     # Unordered paging returns overlapping pages
     assert not any("OFFSET" in q for q in queries)
+
+
+@pytest.mark.parametrize("classes, expected", [
+    (["Q23413", "Q570116"], (2, "Q23413")),   # known class before an unlisted one
+    (["Q33506", "Q132241"], (2, "Q33506")),   # museum that is also a festival stays a museum
+    (["Q570116", "Q1190554"], (5, "Q1190554")),  # event before an unlisted class
+])
+def test_class_and_coordinates_do_not_depend_on_row_order(cache, monkeypatch, classes, expected):
+    rows = [
+        {**_binding("Q9"), "p31": {"value": f"http://www.wikidata.org/entity/{c}"}, "coords": {"value": f"Point(58.{i} 23.5)"}}
+        for c in classes for i in (1, 2)
+    ]
+    results = []
+    for order in (rows, rows[::-1]):
+        monkeypatch.setattr(wf, "fetch_sparql", lambda q, order=order: list(order))
+        [item] = wf.fetch_country_wikidata("OM", force_refresh=True)
+        assert (item["cat"], item["p31"]) == expected
+        results.append(item)
+    assert results[0] == results[1]
+
+
+@pytest.mark.parametrize("classes", [["Q1190554"], ["Q1190554", "Q99999999"]])
+def test_event_named_after_a_mosque_is_not_a_mosque(cache, monkeypatch, classes):
+    from pipeline.physicality_filter import is_physical_mappable
+
+    rows = [{**_binding("Q9", "Grand Mosque seizure"), "p31": {"value": f"http://www.wikidata.org/entity/{c}"}} for c in classes]
+    monkeypatch.setattr(wf, "fetch_sparql", lambda q: rows)
+    for force in (True, False):  # fresh, then from the cache
+        [item] = wf.fetch_country_wikidata("OM", force_refresh=force)
+        assert item["p31"] == "Q1190554"
+        assert not is_physical_mappable(item)[0]

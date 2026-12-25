@@ -24,19 +24,20 @@ GCC_RELATIONS = {
 }
 
 class GCCRelationWayCollector(osmium.SimpleHandler):
-    """Pass 1: Identifies outer member ways for GCC country boundary relations."""
+    """Pass 1: Identifies outer and inner member ways for GCC country boundary relations."""
     def __init__(self, target_rel_ids: set):
         super().__init__()
         self.target_rel_ids = target_rel_ids
         self.cc_ways: Dict[str, set] = {k: set() for k in GCC_COUNTRIES.keys()}
+        self.cc_inner_ways: Dict[str, set] = {k: set() for k in GCC_COUNTRIES.keys()}
         self.all_way_ids = set()
 
     def relation(self, r):
         if r.id in self.target_rel_ids:
             cc = GCC_RELATIONS[r.id]
             for m in r.members:
-                if m.type == "w" and m.role == "outer":
-                    self.cc_ways[cc].add(m.ref)
+                if m.type == "w" and m.role in ("outer", "inner"):
+                    (self.cc_ways if m.role == "outer" else self.cc_inner_ways)[cc].add(m.ref)
                     self.all_way_ids.add(m.ref)
 
 class GCCWayCoordinateCollector(osmium.SimpleHandler):
@@ -56,6 +57,36 @@ class GCCWayCoordinateCollector(osmium.SimpleHandler):
                     self.way_lines[w.id] = LineString(coords)
             except osmium.InvalidLocationError:
                 pass
+
+def _build_country_geometry(outer_lines: list, inner_lines: list):
+    """Polygon of a country without its foreign enclaves (e.g. Omani Madha inside the UAE)."""
+    polys = list(polygonize(unary_union(outer_lines)))
+    geom = unary_union(polys)
+    if inner_lines:
+        holes = unary_union(list(polygonize(unary_union(inner_lines))))
+        # An outer ring inside a hole belongs to the country again (Emirati Nahwa inside Madha)
+        islands = [p for p in polys if p.within(holes)]
+        geom = unary_union([geom.difference(holes)] + islands)
+    return geom
+
+
+def _contains_center(geom, cc: str) -> bool:
+    lat, lon = GCC_COUNTRIES[cc]["center"]
+    return geom.contains(Point(lon, lat))
+
+
+def _load_previous_features() -> Dict[str, Any]:
+    """Usable features of the last boundaries file by country code, or {} if there is none."""
+    try:
+        with open(BOUNDARIES_GEOJSON, "r", encoding="utf-8") as f:
+            features = json.load(f)["features"]
+        return {
+            cc: feat for feat in features
+            if (cc := feat["properties"]["country_code"]) in GCC_COUNTRIES and _contains_center(shape(feat["geometry"]), cc)
+        }
+    except (OSError, ValueError, KeyError):
+        return {}
+
 
 def extract_and_cache_gcc_boundaries(pbf_path: Optional[str] = None, force: bool = False) -> str:
     """
@@ -86,24 +117,25 @@ def extract_and_cache_gcc_boundaries(pbf_path: Optional[str] = None, force: bool
         filters=[osmium.filter.IdFilter(rel_collector.all_way_ids).enable_for(osmium.osm.WAY)],
     )
 
+    previous = _load_previous_features()
     features = []
     for cc, c_info in GCC_COUNTRIES.items():
         rel_id = c_info["relation_id"]
-        way_ids = rel_collector.cc_ways[cc]
-        lines = [coord_collector.way_lines[wid] for wid in way_ids if wid in coord_collector.way_lines]
+        outer, inner = (
+            [coord_collector.way_lines[wid] for wid in ways[cc] if wid in coord_collector.way_lines]
+            for ways in (rel_collector.cc_ways, rel_collector.cc_inner_ways)
+        )
+        final_geom = _build_country_geometry(outer, inner)
 
-        if not lines:
-            print(f"  [Boundaries WARNING] No lines found for {cc} (rel {rel_id})")
+        # A gap in the mainland border leaves nothing, or only the islands whose rings still close.
+        # No convex hull here: a hull of Saudi Arabia would swallow its neighbours.
+        if not _contains_center(final_geom, cc):
+            if cc in previous:
+                print(f"  [Boundaries WARNING] Border of {cc} (rel {rel_id}) is missing or broken; keeping the previous one")
+                features.append(previous[cc])
+            else:
+                print(f"  [Boundaries WARNING] Border of {cc} (rel {rel_id}) is missing or broken; skipping it")
             continue
-
-        merged_lines = unary_union(lines)
-        polys = list(polygonize(merged_lines))
-        if polys:
-            final_geom = unary_union(polys)
-        else:
-            # Fallback if unclosed: convex hull or buffered linestring
-            print(f"  [Boundaries WARNING] Could not polygonize lines for {cc}, using convex hull fallback")
-            final_geom = merged_lines.convex_hull
 
         features.append({
             "type": "Feature",
@@ -122,8 +154,10 @@ def extract_and_cache_gcc_boundaries(pbf_path: Optional[str] = None, force: bool
         "features": features
     }
 
-    with open(BOUNDARIES_GEOJSON, "w", encoding="utf-8") as f:
+    tmp = BOUNDARIES_GEOJSON + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(fc, f, ensure_ascii=False)
+    os.replace(tmp, BOUNDARIES_GEOJSON)
 
     print(f"  [Boundaries] Saved {len(features)} country boundaries to {BOUNDARIES_GEOJSON} in {time.time() - t0:.1f}s")
     return BOUNDARIES_GEOJSON

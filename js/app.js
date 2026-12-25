@@ -9,6 +9,8 @@ let filteredItems = [];
 let summaryData = null;
 let selectedItem = null;
 let selectedItemIndex = -1;
+// The item "next"/"previous" continue from; kept after the inspector is closed.
+let lastVisitedItem = null;
 
 // Filter state
 let activeStatusFilter = "all"; // "all", 0 (missing), 1 (candidate), 2 (linked)
@@ -60,6 +62,18 @@ function localizeCountryOptions() {
   document.querySelectorAll("#country-select option").forEach((opt) => {
     opt.textContent = `${countryName(opt.value)} (${opt.value.toUpperCase()})`;
   });
+}
+
+/** Toggle buttons say their state to screen readers too. */
+function setPressed(btn, on) {
+  btn.classList.toggle("active", on);
+  btn.setAttribute("aria-pressed", String(on));
+}
+
+/** Readable text for the raw auth codes the OSM client throws. */
+function osmErrorText(err) {
+  const expired = err.message === "AUTH_EXPIRED" || err.message === "NOT_AUTHENTICATED";
+  return expired ? i18n("tagRepairAuthExpired") : err.message;
 }
 
 /** Shows the loading overlay naming what is loading; returns the element for the caller's finally. */
@@ -249,13 +263,19 @@ async function fetchReversePages(country, signal) {
   }
 }
 
+/** Empties the map, lists and inspector, so nothing from the previous country or mode can be acted on. */
+function dropLoadedItems() {
+  loadedDataset = window.loadedDataset = { items: [] };
+  loadedReverseDataset = window.loadedReverseDataset = { counts: {}, items: [] };
+  closeInspector();
+  if (currentMode === "reverse") applyReverseFilters();
+  else applyFilters();
+}
+
 async function loadCountry(code) {
-  if (code.toLowerCase() !== currentCountry) {
-    // The selection belongs to the previous country; keep it out of the URL and shortcuts.
-    selectedItem = null;
-    window.selectedItem = null;
-  }
+  const changed = code.toLowerCase() !== currentCountry;
   currentCountry = code.toLowerCase();
+  if (changed) dropLoadedItems();
   localStorage.setItem("osm_wd_country", currentCountry);
   updateUrlHash();
 
@@ -393,7 +413,7 @@ function renderReverseSummaryStats() {
 function applyReverseFilters() {
   // A shared link can set the kind too, so the key follows the filter, not the click.
   document.querySelectorAll(".reverse-filter-btn").forEach(b => {
-    b.classList.toggle("active", b.dataset.kind === activeReverseKind);
+    setPressed(b, b.dataset.kind === activeReverseKind);
   });
   if (!loadedReverseDataset || !loadedReverseDataset.items) {
     filteredReverseItems = [];
@@ -401,9 +421,14 @@ function applyReverseFilters() {
   }
 
   const query = searchQuery.trim().toLowerCase();
+  const normQuery = ArabicUtils.normalize(query, true);
   filteredReverseItems = [];
+  selectedItemIndex = -1;
 
   for (const it of loadedReverseDataset.items) {
+    // Between two rows unless the item itself is kept (see stepItem).
+    if (it === lastVisitedItem) selectedItemIndex = filteredReverseItems.length - 0.5;
+
     // 0. Exclude already resolved items
     const fullOsmType = { n: "node", w: "way", r: "relation" }[it.osm_type] || it.osm_type;
     const itemKey1 = `${fullOsmType}${it.osm_id}:${it.qid}:${it.kind}`;
@@ -432,12 +457,13 @@ function applyReverseFilters() {
     if (query) {
       const qid = (it.qid || "").toLowerCase();
       const osmId = String(it.osm_id || "");
-      const osmName = (it.osm?.name || it.osm?.name_ar || it.osm?.name_en || "").toLowerCase();
-      const wdName = (it.wikidata?.name_ar || it.wikidata?.name_en || "").toLowerCase();
-      const corpus = `${qid} ${osmId} ${osmName} ${wdName}`;
-      if (!corpus.includes(query)) continue;
+      const names = [it.osm?.name, it.osm?.name_ar, it.osm?.name_en, it.wikidata?.name_ar, it.wikidata?.name_en]
+        .filter(Boolean).join(" ").toLowerCase();
+      const corpus = `${qid} ${osmId} ${names}`;
+      if (!corpus.includes(query) && !(normQuery && ArabicUtils.normalize(names, true).includes(normQuery))) continue;
     }
 
+    if (it === lastVisitedItem) selectedItemIndex = filteredReverseItems.length;
     filteredReverseItems.push(it);
   }
 
@@ -454,10 +480,25 @@ function applyReverseFilters() {
   });
 }
 
+/** A re-render of an item that just left the list keeps the place it had there. */
+function rememberPosition(item, list) {
+  const index = list.indexOf(item);
+  if (index >= 0 || item !== lastVisitedItem) selectedItemIndex = index;
+  lastVisitedItem = item;
+}
+
+/** The OSM repairs this app can publish. Anything else needs a person to decide. */
+function isRepairableFix(fix) {
+  if (fix.target !== "osm") return false;
+  if (fix.action === "remove_tag") return true;
+  if (fix.action === "migrate_tag") return !!(fix.to_tag && fix.value);
+  return ["replace_tag", "normalize_qid"].includes(fix.action) && !!(fix.to_qid || fix.value);
+}
+
 function selectReverseItem(item, marker = null, skipFly = false) {
   selectedItem = item;
   window.selectedItem = selectedItem;
-  selectedItemIndex = filteredReverseItems.indexOf(item);
+  rememberPosition(item, filteredReverseItems);
 
   const osm = item.osm || {};
   const wd = item.wikidata || {};
@@ -488,7 +529,8 @@ function selectReverseItem(item, marker = null, skipFly = false) {
   }
 
   // Reasons HTML list
-  const reasonsListHtml = (item.reasons || []).map(r => `<li>✓ <bdi>${escapeHtml(r)}</bdi></li>`).join("");
+  const reasonText = (r) => window.ReverseReasons?.localize(r, currentLang) ?? r;
+  const reasonsListHtml = (item.reasons || []).map(r => `<li>✓ <bdi>${escapeHtml(reasonText(r))}</bdi></li>`).join("");
 
   // Suggested Action Box
   let actionHtml = "";
@@ -520,9 +562,10 @@ function selectReverseItem(item, marker = null, skipFly = false) {
           </div>
         </div>
       `;
-    } else if (fix.target === "osm") {
-      let desc = t.actionReplaceTag;
-      if (fix.action === "migrate_tag") {
+    } else {
+      const repairable = isRepairableFix(fix);
+      let desc = repairable ? t.actionReplaceTag : t.actionManualReview;
+      if (repairable && fix.action === "migrate_tag") {
         desc = `${t.actionMigrateTag}: <code>${escapeHtml(fix.from_tag)}</code> ➔ <code>${escapeHtml(fix.to_tag)}=${escapeHtml(fix.value)}</code>`;
       } else if (fix.action === "remove_tag") {
         desc = `${t.actionRemoveTag}: <code>${escapeHtml(fix.tag)}</code>`;
@@ -531,11 +574,11 @@ function selectReverseItem(item, marker = null, skipFly = false) {
         <div class="reverse-action-card reverse-action-card--osm">
           <div class="reverse-action-header">${icon("wrench")} ${t.labelSuggestedFix}</div>
           <div class="rv-desc">${desc}</div>
-          <div class="rv-btn-row rv-btn-row--spaced">
+          ${repairable ? `<div class="rv-btn-row rv-btn-row--spaced">
             <button id="btn-osm-repair-tag" class="btn btn-osm-repair rv-btn">
               ${icon("wrench")} ${t.btnOsmRepairTag}
             </button>
-          </div>
+          </div>` : ""}
           <div class="rv-btn-row">
             <button id="btn-reverse-josm" class="btn rv-btn rv-btn-ghost">
               ${icon("map")} ${t.btnJosmZoom} <kbd class="kbd-inline">J</kbd>
@@ -551,7 +594,8 @@ function selectReverseItem(item, marker = null, skipFly = false) {
 
   const fullOsmType = { n: "node", w: "way", r: "relation" }[osmType] || osmType;
   const osmUrl = `https://www.openstreetmap.org/${fullOsmType}/${osmId}`;
-  const wdUrl = `https://www.wikidata.org/wiki/${qid}`;
+  // A broken tag's value is free text from OSM.
+  const wdUrl = `https://www.wikidata.org/wiki/${encodeURIComponent(qid)}`;
 
   panel.innerHTML = `
     <div class="inspector-header">
@@ -635,6 +679,12 @@ function selectReverseItem(item, marker = null, skipFly = false) {
         const res = await fetch(`/api/v1/verify/${item.qid}?osm_type=${fullOsmType}&osm_id=${osmId}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const vData = await res.json();
+        if (selectedItem !== item) return;
+        if (notifyUnusableEntity(vData, item.qid)) {
+          verifyBtn.disabled = false;
+          verifyBtn.innerHTML = idleVerifyHtml;
+          return;
+        }
         verifyBtn.innerHTML = `${icon("check")} ${escapeHtml(i18n("verifyOk"))}`;
         const missing = vData.wikidata?.missing_constraints || [];
         const unref = vData.wikidata?.unreferenced_osm_claims || [];
@@ -658,6 +708,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
           Notify.success(i18n("verifyOkDetail", { rev: vData.wikidata?.lastrevid ?? "–" }));
         }
       } catch (err) {
+        if (selectedItem !== item) return;
         // Give the button back so the editor can retry instead of a dead "error" label.
         verifyBtn.disabled = false;
         verifyBtn.innerHTML = idleVerifyHtml;
@@ -706,7 +757,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
         const ref = `${fullOsmType}/${osmId}`;
         if (result.skipped) {
           Notify.info(i18n("wdClaimExists", { ref, qid }));
-          refreshReverseViewAfterPush();
+          refreshReverseViewAfterPush(item);
           return;
         }
         Notify.success(i18n("wdClaimAdded", { ref, qid }), {
@@ -735,7 +786,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
             } : undefined
           });
         }
-        refreshReverseViewAfterPush();
+        refreshReverseViewAfterPush(item);
       } catch (err) {
         console.error("Wikidata claim error:", err);
         wdClaimBtn.disabled = false;
@@ -750,6 +801,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
   const osmRepairBtn = document.getElementById("btn-osm-repair-tag");
   if (osmRepairBtn && item.suggested_fix) {
     osmRepairBtn.addEventListener("click", async () => {
+      if (!isRepairableFix(item.suggested_fix)) return;
       if (typeof OsmAuth === "undefined" || !OsmAuth.isLoggedIn()) {
         Notify.info(i18n("loginOsmFirst"));
         if (typeof OsmAuth !== "undefined") {
@@ -759,7 +811,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
       }
 
       const fix = item.suggested_fix;
-      let repairType = "replace";
+      let repairType;
       let opts = {
         countryCode: currentCountry,
         qid: item.qid,
@@ -793,7 +845,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
         preview = await OsmAuth.previewOsmTagRepair(`${fullOsmType}/${osmId}`, repairType, opts);
       } catch (err) {
         console.error("OSM repair preview error:", err);
-        Notify.error(`${t.tagRepairFetchFailed} ${err.message}`, {
+        Notify.error(`${t.tagRepairFetchFailed} ${osmErrorText(err)}`, {
           action: { label: i18n("btnRetry"), onClick: () => osmRepairBtn.click() },
         });
         return;
@@ -809,9 +861,12 @@ function selectReverseItem(item, marker = null, skipFly = false) {
       if (!res) return;
 
       window.dispatchEvent(new CustomEvent("osm-history-updated"));
-      refreshReverseViewAfterPush();
-      const done = document.querySelector("#inspector-content .done-state");
-      if (done) {
+      const done = refreshReverseViewAfterPush(item);
+      if (!done) {
+        Notify.success(t.tagRepairSuccess.replace("{id}", res.changesetId), {
+          link: { href: res.changesetUrl, label: t.viewInOsm },
+        });
+      } else {
         const link = document.createElement("a");
         link.href = res.changesetUrl;
         link.target = "_blank";
@@ -824,9 +879,16 @@ function selectReverseItem(item, marker = null, skipFly = false) {
   }
 }
 
-function refreshReverseViewAfterPush() {
+/**
+ * After an item was pushed: refreshes the list, and shows "done" only if that item is still
+ * the open one. Returns the "done" element, or null when the editor has moved on.
+ */
+function refreshReverseViewAfterPush(item) {
+  if (currentMode !== "reverse") return null;
   applyReverseFilters();
   renderReverseSummaryStats();
+  if (selectedItem !== item) return null;
+  closeInspector();
   const panel = document.getElementById("inspector-content");
   if (panel) {
     panel.innerHTML = `
@@ -837,6 +899,20 @@ function refreshReverseViewAfterPush() {
       </div>
     `;
   }
+  return panel?.querySelector(".done-state") ?? null;
+}
+
+/** Says so when Wikidata deleted or redirected the item; returns whether it did. */
+function notifyUnusableEntity(vData, qid) {
+  if (vData.status === "redirected") {
+    Notify.info(i18n("verifyRedirected", { qid, target: vData.redirect_to || "–" }));
+    return true;
+  }
+  if (vData.status === "missing" || vData.exists === false) {
+    Notify.error(i18n("verifyMissing", { qid }));
+    return true;
+  }
+  return false;
 }
 
 // ---- Workspace chrome: primary "next" action, refine counts, login hint ----
@@ -859,7 +935,9 @@ function stepItem(dir) {
   if (!n) return;
   const isActionable = makeActionableTest();
   const pool = list.some(isActionable) ? isActionable : () => true;
-  const start = selectedItemIndex >= 0 && selectedItemIndex < n ? selectedItemIndex : (dir > 0 ? -1 : 0);
+  // A half index means the last visited item left the list from between two rows.
+  const from = dir > 0 ? Math.floor(selectedItemIndex) : Math.ceil(selectedItemIndex);
+  const start = selectedItemIndex >= 0 && from <= n ? from : (dir > 0 ? -1 : 0);
   for (let k = 1; k <= n; k++) {
     const item = list[(((start + dir * k) % n) + n) % n];
     if (pool(item)) {
@@ -993,6 +1071,16 @@ function closeInspector() {
   updateUrlHash();
 }
 
+/** Sets data-i18n too, so a language change keeps the labels of the current mode. */
+function setStatLabels(keys) {
+  ["total", "missing", "candidates", "linked"].forEach((name, i) => {
+    const el = document.getElementById(`stat-${name}-lbl`);
+    if (!el) return;
+    el.setAttribute("data-i18n", keys[i]);
+    el.innerText = i18n(keys[i]);
+  });
+}
+
 async function switchMode(mode) {
   if (mode === currentMode) return;
   currentMode = mode;
@@ -1001,7 +1089,7 @@ async function switchMode(mode) {
     el.style.display = "none";
   });
   // Forward items are arrays and reverse items objects; a selection never carries across modes.
-  closeInspector();
+  dropLoadedItems();
   ImportAccess.applyUI();
 
   const btnFwd = document.getElementById("btn-mode-forward");
@@ -1015,15 +1103,7 @@ async function switchMode(mode) {
     if (panelFwd) panelFwd.style.display = "block";
     if (panelRev) panelRev.style.display = "none";
 
-    const t = TRANSLATIONS[currentLang];
-    const lblTotal = document.getElementById("stat-total-lbl");
-    const lblMissing = document.getElementById("stat-missing-lbl");
-    const lblCand = document.getElementById("stat-candidates-lbl");
-    const lblLinked = document.getElementById("stat-linked-lbl");
-    if (lblTotal) lblTotal.innerText = t.statTotal;
-    if (lblMissing) lblMissing.innerText = t.statMissing;
-    if (lblCand) lblCand.innerText = t.statCandidates;
-    if (lblLinked) lblLinked.innerText = t.statLinked;
+    setStatLabels(["statTotal", "statMissing", "statCandidates", "statLinked"]);
 
     await loadCountry(currentCountry);
   } else {
@@ -1032,15 +1112,7 @@ async function switchMode(mode) {
     if (panelFwd) panelFwd.style.display = "none";
     if (panelRev) panelRev.style.display = "block";
 
-    const t = TRANSLATIONS[currentLang];
-    const lblTotal = document.getElementById("stat-total-lbl");
-    const lblMissing = document.getElementById("stat-missing-lbl");
-    const lblCand = document.getElementById("stat-candidates-lbl");
-    const lblLinked = document.getElementById("stat-linked-lbl");
-    if (lblTotal) lblTotal.innerText = t.statReverseTotal;
-    if (lblMissing) lblMissing.innerText = t.statReverseBacklinks;
-    if (lblCand) lblCand.innerText = t.statReverseBroken;
-    if (lblLinked) lblLinked.innerText = t.statReverseConflicts;
+    setStatLabels(["statReverseTotal", "statReverseBacklinks", "statReverseBroken", "statReverseConflicts"]);
 
     await loadReverseData(currentCountry);
   }
@@ -1051,10 +1123,13 @@ function applyFilters() {
 
   const items = loadedDataset.items;
   filteredItems = [];
+  selectedItemIndex = -1;
   const verifiedCache = LiveVerifier.getVerifiedCache();
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
+    // Between two rows unless the item itself is kept (see stepItem).
+    if (item === lastVisitedItem) selectedItemIndex = filteredItems.length - 0.5;
     const cat = item[3];
     const qid = `Q${item[0]}`;
     const localVer = verifiedCache[qid];
@@ -1121,6 +1196,7 @@ function applyFilters() {
       continue;
     }
 
+    if (item === lastVisitedItem) selectedItemIndex = filteredItems.length;
     filteredItems.push(item);
   }
 
@@ -1196,9 +1272,11 @@ function computeViewportStats() {
 }
 
 function selectItem(item, marker = null, skipFly = false) {
+  // The batch dialog re-renders window.selectedItem, which is a reverse item in Reverse QA.
+  if (!Array.isArray(item)) return selectReverseItem(item, marker, skipFly);
   selectedItem = item;
   window.selectedItem = selectedItem;
-  selectedItemIndex = filteredItems.indexOf(item);
+  rememberPosition(item, filteredItems);
 
   const qid = `Q${item[0]}`;
   const lat = item[1];
@@ -1286,10 +1364,10 @@ function selectItem(item, marker = null, skipFly = false) {
   let mediaHtml = "";
   if (imageUrl) {
     mediaHtml += `
-      <div class="inspector-image-container">
+      <button type="button" class="photo-zoom-btn" aria-label="${escapeHtml(`${i18n("clickToEnlarge")}: ${nameAr || nameEn || qid}`)}">
         <img src="${escapeHtml(imageUrl)}?width=400" alt="${escapeHtml(nameAr || nameEn)}" class="inspector-thumb clickable" loading="lazy" title="${escapeHtml(i18n("clickToEnlarge"))}" />
-        <div class="image-zoom-hint">${icon("search")} ${escapeHtml(i18n("zoomImage"))}</div>
-      </div>
+        <span class="image-zoom-hint">${icon("search")} ${escapeHtml(i18n("zoomImage"))}</span>
+      </button>
     `;
   }
 
@@ -1438,7 +1516,7 @@ function selectItem(item, marker = null, skipFly = false) {
   // A photo that cannot load leaves no broken image behind.
   thumb?.addEventListener("error", () => thumb.parentElement.remove());
   if (thumb && imageUrl) {
-    thumb.onclick = () => openImageLightbox(imageUrl, nameAr || nameEn, qid);
+    thumb.parentElement.onclick = () => openImageLightbox(imageUrl, nameAr || nameEn, qid);
   }
 
   // Wire buttons
@@ -1512,6 +1590,12 @@ function selectItem(item, marker = null, skipFly = false) {
         const res = await fetch(`/api/v1/verify/${qid}${qsParams}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const vData = await res.json();
+        if (selectedItem !== item) return;
+        if (notifyUnusableEntity(vData, qid)) {
+          btnWdEnrichCheck.disabled = false;
+          btnWdEnrichCheck.innerHTML = `${icon("search")} ${t.btnCheckEnrichWd}`;
+          return;
+        }
         const enrichSlot = document.getElementById("wd-enrich-slot");
         if (enrichSlot) {
           renderWikidataEnrichCard(enrichSlot, {
@@ -1526,6 +1610,7 @@ function selectItem(item, marker = null, skipFly = false) {
         }
         btnWdEnrichCheck.innerHTML = `${icon("check")} ${t.btnCheckEnrichWd}`;
       } catch (err) {
+        if (selectedItem !== item) return;
         btnWdEnrichCheck.disabled = false;
         btnWdEnrichCheck.innerHTML = `${icon("search")} ${t.btnCheckEnrichWd}`;
         Notify.error(i18n("verifyFailed", { error: err.message }));
@@ -1549,11 +1634,11 @@ function selectItem(item, marker = null, skipFly = false) {
       if (selectedItem !== item || currentMode !== "forward") return;
 
       if (result.status === "linked") {
-        resBox.className = "verify-feedback success";
-        resBox.innerHTML = `<div>✓ ${t.liveFound} (OSM ID: <code>${escapeHtml(result.ref)}</code>)</div>`;
         LiveVerifier.markVerifiedLocally(qid, result.ref, item[5] || item[6]);
         updateDatasetItemStatus(qid, 2, result.ref);
         refreshViewAfterPush();
+        // The refresh rebuilds the panel, so the message cannot live inside it.
+        Notify.success(`${t.liveFound} (OSM ID: ${result.ref})`);
       } else if (result.candidates && result.candidates.length > 0) {
         resBox.className = "verify-feedback warning";
 
@@ -1616,11 +1701,11 @@ function selectItem(item, marker = null, skipFly = false) {
       } else {
         MapController.clearCandidatesFromMap();
         resBox.className = "verify-feedback info";
-        resBox.innerText = `${t.liveNotFound} (${result.count_nearby} nearby elements checked).`;
+        resBox.innerText = `${t.liveNotFound} ${i18n("liveNearbyChecked", { n: result.count_nearby })}`;
       }
     } catch (err) {
       resBox.className = "verify-feedback error";
-      resBox.innerText = `Error: ${err.message}`;
+      resBox.innerText = i18n("verifyFailed", { error: err.message });
     }
   };
 }
@@ -1696,7 +1781,7 @@ window.openSingleLinkModal = function(osmRef, qid, featureName, callback) {
   if (closeBtn) closeBtn.onclick = closeModal;
 
   if (confirmBtn) {
-    confirmBtn.onclick = async () => {
+    const submit = async () => {
       confirmBtn.disabled = true;
       (confirmBtn.querySelector("[data-i18n]") || confirmBtn).textContent = t.linkingInProgress || "Linking...";
 
@@ -1704,32 +1789,8 @@ window.openSingleLinkModal = function(osmRef, qid, featureName, callback) {
         const finalComment = commentInput.value.trim() || defaultComment;
         const res = await OsmAuth.linkOsmElement(osmRef, cleanQid, extraTags, finalComment, featureName, currentCountry);
 
-        closeModal();
-
-        // Show feedback banner in inspector
-        let feedbackEl = document.getElementById("link-feedback-box");
-        if (!feedbackEl) {
-          feedbackEl = document.createElement("div");
-          feedbackEl.id = "link-feedback-box";
-          const actionsContainer = document.querySelector(".inspector-actions");
-          if (actionsContainer && actionsContainer.parentNode) {
-            actionsContainer.parentNode.insertBefore(feedbackEl, actionsContainer);
-          }
-        }
-        feedbackEl.style.display = "block";
-
-        if (res.alreadyLinked) {
-          feedbackEl.className = "verify-feedback info";
-          feedbackEl.innerHTML = `${icon("info")} ${t.alreadyLinkedNotice} (<code>${escapeHtml(osmRef)}</code>)`;
-        } else {
-          feedbackEl.className = "verify-feedback success";
-          feedbackEl.innerHTML = `
-            <div class="verify-success-body">
-              <div><strong>✓ ${t.linkSuccess}</strong> <a href="${res.changesetUrl}" target="_blank" rel="noopener" class="qid-link">#${res.changesetId} ↗</a></div>
-              <div class="verify-success-ref"><a href="${res.url}" target="_blank" rel="noopener">OSM: <code>${escapeHtml(osmRef)}</code> (v${escapeHtml(res.version)}) ↗</a></div>
-            </div>
-          `;
-        }
+        // The dialog may already be showing another item.
+        if (confirmBtn.onclick === submit) closeModal();
 
         // Mark locally verified so it turns status 2 (Linked)
         LiveVerifier.markVerifiedLocally(cleanQid, osmRef, featureName);
@@ -1745,15 +1806,25 @@ window.openSingleLinkModal = function(osmRef, qid, featureName, callback) {
         // IMMEDIATELY refresh map view and counters so linked feature disappears from map
         refreshViewAfterPush();
 
+        // The refresh rebuilds the panel, so the message cannot live inside it.
+        if (res.alreadyLinked) {
+          Notify.info(`${t.alreadyLinkedNotice} (${osmRef})`);
+        } else {
+          Notify.success(`${t.linkSuccess} #${res.changesetId}`, {
+            link: { href: res.changesetUrl, label: t.viewInOsm },
+          });
+        }
+
         if (callback) callback(res);
       } catch (err) {
         console.error("Direct link error:", err);
-        Notify.error(`${t.linkError} ${err.message}`);
+        Notify.error(`${t.linkError} ${osmErrorText(err)}`);
       } finally {
         confirmBtn.disabled = false;
         (confirmBtn.querySelector("[data-i18n]") || confirmBtn).textContent = t.btnConfirmLinkNow || "Confirm & Upload";
       }
     };
+    confirmBtn.onclick = submit;
   }
 
   modal.style.display = "flex";
@@ -1843,17 +1914,24 @@ function openNoteModal(lat, lon, name, qid) {
 
   modal.style.display = "flex";
 
-  document.getElementById("btn-submit-note-confirm").onclick = async () => {
+  const submitBtn = document.getElementById("btn-submit-note-confirm");
+  const submit = async () => {
     const text = textInput.value.trim();
     if (!text) return;
+    // A note is public at once; a second click must not post it twice.
+    submitBtn.disabled = true;
     try {
       await OsmAuth.submitNote(lat, lon, text);
       Notify.success(i18n("noteSuccess"));
-      modal.style.display = "none";
+      // The dialog may already be showing another place.
+      if (submitBtn.onclick === submit) modal.style.display = "none";
     } catch (err) {
-      Notify.error(i18n("noteFailed", { error: err.message }));
+      Notify.error(i18n("noteFailed", { error: osmErrorText(err) }));
+    } finally {
+      submitBtn.disabled = false;
     }
   };
+  submitBtn.onclick = submit;
 
   document.getElementById("btn-cancel-note").onclick = () => {
     modal.style.display = "none";
@@ -1957,6 +2035,7 @@ function setLanguage(lang) {
   renderDataFreshness();
   if (summaryData) renderSummaryStats();
   renderArabicWorklist();
+  if (loadedDataset || loadedReverseDataset) updateWorkspaceChrome();
 
   if (selectedItem) {
     const select = currentMode === "reverse" ? selectReverseItem : selectItem;
@@ -2010,27 +2089,38 @@ if (typeof window !== "undefined") {
 
 function setupKeyboardShortcuts() {
   window.addEventListener("keydown", (e) => {
+    const key = shortcutKey(e);
+
+    // Escape -> Close any open modal, also from a text field inside it
+    if (key === "Escape") {
+      if (e.isComposing) return;
+      document.querySelectorAll(".modal-overlay").forEach(m => m.style.display = "none");
+      return;
+    }
+
+    // Leave browser shortcuts (Ctrl+P, Cmd+L) alone; AltGr also reports Ctrl but types characters.
+    if ((e.ctrlKey || e.metaKey) && !e.getModifierState("AltGraph")) return;
+
     // Ignore keystrokes if the user is typing in an input or textarea
     const activeEl = document.activeElement;
     if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT")) {
       return;
     }
 
-    const key = shortcutKey(e);
-
     // '?' -> Open/Close shortcuts modal
-    if (key === "?") {
+    const shortcutsModal = document.getElementById("shortcuts-modal");
+    if (key === "?" && shortcutsModal?.style.display === "flex") {
       e.preventDefault();
-      const modal = document.getElementById("shortcuts-modal");
-      if (modal) {
-        modal.style.display = modal.style.display === "flex" ? "none" : "flex";
-      }
+      shortcutsModal.style.display = "none";
       return;
     }
 
-    // Escape -> Close any open modal
-    if (key === "Escape") {
-      document.querySelectorAll(".modal-overlay").forEach(m => m.style.display = "none");
+    // Nothing behind an open dialog reacts, and no second dialog opens under it.
+    if ([...document.querySelectorAll(".modal-overlay")].some(m => m.style.display === "flex")) return;
+
+    if (key === "?") {
+      e.preventDefault();
+      if (shortcutsModal) shortcutsModal.style.display = "flex";
       return;
     }
 
@@ -2057,7 +2147,7 @@ function setupKeyboardShortcuts() {
       const nextIdx = (bms.indexOf(current) + (key === "]" ? 1 : bms.length - 1)) % bms.length;
       const targetBm = bms[nextIdx];
       document.querySelectorAll(".basemap-btn").forEach(b => {
-        b.classList.toggle("active", b.getAttribute("data-bm") === targetBm);
+        setPressed(b, b.getAttribute("data-bm") === targetBm);
       });
       MapController.switchBasemap(targetBm);
       return;
@@ -2173,7 +2263,7 @@ function setupEventListeners() {
   if (btnToggleVp) {
     btnToggleVp.addEventListener("click", () => {
       viewportStatsEnabled = !viewportStatsEnabled;
-      btnToggleVp.classList.toggle("active", viewportStatsEnabled);
+      setPressed(btnToggleVp, viewportStatsEnabled);
       if (viewportStatsEnabled) {
         computeViewportStats();
       } else {
@@ -2190,7 +2280,7 @@ function setupEventListeners() {
   if (chipWiki) {
     chipWiki.addEventListener("click", () => {
       filterHasWiki = !filterHasWiki;
-      chipWiki.classList.toggle("active", filterHasWiki);
+      setPressed(chipWiki, filterHasWiki);
       applyFilters();
     });
   }
@@ -2199,7 +2289,7 @@ function setupEventListeners() {
   if (chipMissingAr) {
     chipMissingAr.addEventListener("click", () => {
       filterMissingAr = !filterMissingAr;
-      chipMissingAr.classList.toggle("active", filterMissingAr);
+      setPressed(chipMissingAr, filterMissingAr);
       applyFilters();
     });
   }
@@ -2209,7 +2299,7 @@ function setupEventListeners() {
   if (chipPhoto) {
     chipPhoto.addEventListener("click", () => {
       filterHasPhoto = !filterHasPhoto;
-      chipPhoto.classList.toggle("active", filterHasPhoto);
+      setPressed(chipPhoto, filterHasPhoto);
       applyFilters();
     });
   }
@@ -2218,7 +2308,7 @@ function setupEventListeners() {
   if (chipDemolished) {
     chipDemolished.addEventListener("click", () => {
       filterHideDemolished = !filterHideDemolished;
-      chipDemolished.classList.toggle("active", filterHideDemolished);
+      setPressed(chipDemolished, filterHideDemolished);
       applyFilters();
     });
   }
@@ -2227,7 +2317,7 @@ function setupEventListeners() {
   if (chipMosques) {
     chipMosques.addEventListener("click", () => {
       filterHideMosques = !filterHideMosques;
-      chipMosques.classList.toggle("active", filterHideMosques);
+      setPressed(chipMosques, filterHideMosques);
       applyFilters();
     });
   }
@@ -2236,7 +2326,7 @@ function setupEventListeners() {
   if (chipHideLinked) {
     chipHideLinked.addEventListener("click", () => {
       filterHideLinked = !filterHideLinked;
-      chipHideLinked.classList.toggle("active", filterHideLinked);
+      setPressed(chipHideLinked, filterHideLinked);
       applyFilters();
     });
   }
@@ -2244,8 +2334,7 @@ function setupEventListeners() {
   // Status Filter Buttons
   document.querySelectorAll(".status-filter-btn").forEach(btn => {
     btn.addEventListener("click", (e) => {
-      document.querySelectorAll(".status-filter-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
+      document.querySelectorAll(".status-filter-btn").forEach(b => setPressed(b, b === btn));
       const val = btn.getAttribute("data-status");
       activeStatusFilter = val === "all" ? "all" : parseInt(val);
       applyFilters();
@@ -2268,8 +2357,7 @@ function setupEventListeners() {
   // Basemap Switcher
   document.querySelectorAll(".basemap-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".basemap-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
+      document.querySelectorAll(".basemap-btn").forEach(b => setPressed(b, b === btn));
       MapController.switchBasemap(btn.getAttribute("data-bm"));
     });
   });
@@ -2361,6 +2449,7 @@ function setupEventListeners() {
     btn.addEventListener("click", () => {
       activeReverseKind = btn.getAttribute("data-kind") || "all";
       applyReverseFilters();
+      updateUrlHash();
     });
   });
 
@@ -2369,13 +2458,11 @@ function setupEventListeners() {
     const chip = document.getElementById(`chip-rev-${lvl}`);
     if (chip) {
       chip.addEventListener("click", () => {
-        if (activeReverseConfidence.has(lvl)) {
-          activeReverseConfidence.delete(lvl);
-          chip.classList.remove("active");
-        } else {
-          activeReverseConfidence.add(lvl);
-          chip.classList.add("active");
-        }
+        const tier = chip.dataset.conf; // "medium" on #chip-rev-med
+        const on = !activeReverseConfidence.has(tier);
+        if (on) activeReverseConfidence.add(tier);
+        else activeReverseConfidence.delete(tier);
+        setPressed(chip, on);
         applyReverseFilters();
       });
     }
@@ -2738,6 +2825,12 @@ function updateDatasetItemStatus(qid, newStatus, osmRef = "") {
  * and refreshes the inspector state.
  */
 function refreshViewAfterPush() {
+  // A batch can be uploaded from Reverse QA, where the forward map and counters are not on screen.
+  if (currentMode === "reverse") {
+    applyReverseFilters();
+    renderReverseSummaryStats();
+    return;
+  }
   MapController.clearCandidatesFromMap();
   renderSummaryStats();
   applyFilters();

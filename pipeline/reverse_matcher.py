@@ -37,7 +37,6 @@ BRAND_OPERATOR_CLASSES = {
     "Q783794",    # company
     "Q507619",    # supermarket chain
     "Q161726",    # chain store
-    "Q11707",     # restaurant chain
     "Q41298",     # magazine / media brand
 }
 
@@ -47,10 +46,15 @@ DOMAIN_CONFLICTS = {
     "amenity": {"Q34442", "Q532", "Q12284"},            # amenity tagged as road, village, city
 }
 
+# Bump the suffix to discard every cached row once, e.g. after a parsing bug has stored wrong statuses.
+TAGGED_CACHE_TABLE = "tagged_qid_cache_v2"
+
 def init_tagged_qid_cache(conn: sqlite3.Connection):
     cursor = conn.cursor()
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS tagged_qid_cache (
+    # v1 stored API errors as "missing" and redirects as "exists"
+    cursor.execute("DROP TABLE IF EXISTS tagged_qid_cache")
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS {TAGGED_CACHE_TABLE} (
         qid TEXT PRIMARY KEY,
         status TEXT NOT NULL,
         redirect_target TEXT,
@@ -70,8 +74,42 @@ def init_tagged_qid_cache(conn: sqlite3.Connection):
         fetched_at INTEGER
     )
     """)
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_tagged_fetched ON tagged_qid_cache(fetched_at)")
+    cursor.execute(f"CREATE INDEX IF NOT EXISTS idx_tagged_fetched_v2 ON {TAGGED_CACHE_TABLE}(fetched_at)")
     conn.commit()
+
+def _request_entities(session: requests.Session, batch: List[str]) -> Tuple[Optional[Dict[str, Any]], Set[str]]:
+    """
+    Requests one batch from wbgetentities. Returns (entities, missing QIDs); entities is None on failure.
+    """
+    pending = list(batch)
+    missing: Set[str] = set()
+    attempt = 0
+    while pending and attempt < 4:
+        url = (
+            f"https://www.wikidata.org/w/api.php?action=wbgetentities"
+            f"&ids={'|'.join(pending)}&props=info|labels|descriptions|claims|sitelinks"
+            f"&languages=ar|en&redirects=yes&format=json"
+        )
+        delay = 1.5 * (attempt + 1)
+        try:
+            resp = session.get(url, timeout=12)
+            if resp.status_code == 429 or resp.status_code == 503:
+                delay = int(resp.headers.get("Retry-After", 2 * (attempt + 1)))
+            elif resp.status_code == 200:
+                data = resp.json()
+                error = data.get("error")
+                if not error and "entities" in data:
+                    return data["entities"], missing
+                # One nonexistent id fails the whole batch: drop it and ask for the rest again
+                if error and error.get("code") == "no-such-entity" and error.get("id") in pending:
+                    missing.add(error["id"])
+                    pending.remove(error["id"])
+                    continue
+        except Exception:
+            pass
+        attempt += 1
+        time.sleep(delay)
+    return (None if pending else {}), missing
 
 def fetch_tagged_qids_batch(
     qids: List[str],
@@ -81,11 +119,13 @@ def fetch_tagged_qids_batch(
 ) -> Dict[str, Dict[str, Any]]:
     """
     Fetches Wikidata entities for a list of QIDs in batches of 50.
-    Caches results in tagged_qid_cache (24-hour TTL).
+    Caches results in TAGGED_CACHE_TABLE (24-hour TTL). A QID whose status could not be
+    determined falls back to its expired cache row, or is left out of the result.
     """
     init_tagged_qid_cache(conn)
     now = int(time.time())
     result: Dict[str, Dict[str, Any]] = {}
+    expired: Dict[str, Dict[str, Any]] = {}
     missing_qids: Set[str] = set()
 
     # Load from cache
@@ -98,14 +138,15 @@ def fetch_tagged_qids_batch(
         SELECT qid, status, redirect_target, lastrevid, labels_json, descriptions_json,
                p31_json, p17_json, lat, lon, p11693_json, p10689_json, p402_json,
                dissolved, replaced_by, sitelinks_json, fetched_at
-        FROM tagged_qid_cache
+        FROM {TAGGED_CACHE_TABLE}
         WHERE qid IN ({placeholders})
         """, chunk)
         for row in cursor.fetchall():
             q = row[0]
             fetched_at = row[16] or 0
-            if not force_refresh and (now - fetched_at) < cache_ttl_seconds:
-                result[q] = {
+            fresh = not force_refresh and (now - fetched_at) < cache_ttl_seconds
+            if fresh or row[1] != "missing":
+                (result if fresh else expired)[q] = {
                     "qid": q,
                     "status": row[1],
                     "redirect_target": row[2] or "",
@@ -143,39 +184,20 @@ def fetch_tagged_qids_batch(
 
     for i in range(0, len(to_fetch), batch_size):
         batch = to_fetch[i:i + batch_size]
-        ids_str = "|".join(batch)
-        url = (
-            f"https://www.wikidata.org/w/api.php?action=wbgetentities"
-            f"&ids={ids_str}&props=info|labels|descriptions|claims|sitelinks"
-            f"&languages=ar|en&redirects=yes&format=json"
-        )
-
-        resp_data = None
-        for attempt in range(4):
-            try:
-                resp = session.get(url, timeout=12)
-                if resp.status_code == 429 or resp.status_code == 503:
-                    retry_after = int(resp.headers.get("Retry-After", 2 * (attempt + 1)))
-                    time.sleep(retry_after)
-                    continue
-                if resp.status_code == 200:
-                    resp_data = resp.json()
-                    break
-            except Exception:
-                time.sleep(1.5 * (attempt + 1))
-
-        if not resp_data:
+        entities, nonexistent = _request_entities(session, batch)
+        if entities is None:
             print(f"  [Wikidata API WARNING] Failed batch {i//batch_size + 1}")
-            continue
-
-        entities = resp_data.get("entities", {})
-        redirects = {r["from"]: r["to"] for r in resp_data.get("redirects", [])}
+            entities = {}
 
         for req_qid in batch:
-            # Check redirect
-            canonical_qid = redirects.get(req_qid, req_qid)
-            ent = entities.get(canonical_qid) or entities.get(req_qid)
+            ent = entities.get(req_qid)
+            if ent is None and req_qid not in nonexistent:
+                # Status unknown: never report this as a deleted entity
+                if req_qid in expired:
+                    result[req_qid] = expired[req_qid]
+                continue
 
+            redirect_target = ((ent or {}).get("redirects") or {}).get("to", "")
             if not ent or "missing" in ent:
                 parsed = {
                     "qid": req_qid,
@@ -196,9 +218,9 @@ def fetch_tagged_qids_batch(
                     "sitelinks": {},
                     "fetched_at": now
                 }
-            elif req_qid in redirects:
-                # Entity exists but was reached via redirect
-                parsed = _parse_entity_claims(ent, req_qid, "redirect", canonical_qid, now)
+            elif redirect_target:
+                # With redirects=yes the target's data comes back under the requested id
+                parsed = _parse_entity_claims(ent, req_qid, "redirect", redirect_target, now)
             else:
                 parsed = _parse_entity_claims(ent, req_qid, "exists", "", now)
 
@@ -221,8 +243,8 @@ def fetch_tagged_qids_batch(
         time.sleep(0.1)
 
     if db_batch:
-        cursor.executemany("""
-        INSERT OR REPLACE INTO tagged_qid_cache VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        cursor.executemany(f"""
+        INSERT OR REPLACE INTO {TAGGED_CACHE_TABLE} VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, db_batch)
         conn.commit()
 
@@ -340,16 +362,15 @@ def normalize_malformed_qid(raw_val: str) -> Optional[str]:
     if RE_CANONICAL_QID.match(s):
         return s
     # Case lowercase q
-    if s.lower().startswith('q') and s[1:].isdigit():
-        return f"Q{s[1:]}"
+    if RE_CANONICAL_QID.match(s.upper()):
+        return s.upper()
     # Numeric only e.g. "851"
     if RE_NUMERIC_ONLY.match(s):
         return f"Q{s}"
     # Full URL or wikidata URI e.g. "https://www.wikidata.org/wiki/Q851" or "wd:Q851"
-    m = re.search(r"\b(Q[1-9][0-9]*)\b", s, re.IGNORECASE)
-    if m:
-        return m.group(1).upper()
-    return None
+    found = {m.upper() for m in re.findall(r"\b(Q[1-9][0-9]*)\b", s, re.IGNORECASE)}
+    # Several QIDs (e.g. "Q1;Q2"): picking one would silently drop the others
+    return found.pop() if len(found) == 1 else None
 
 class ReverseAnalyzer:
     """
@@ -383,6 +404,9 @@ class ReverseAnalyzer:
         FROM osm_linked
         """)
         rows = cursor.fetchall()
+        wd_coords = self._wikidata_coords(
+            {normalize_malformed_qid(r[4]) for r in rows if r[2] == 0.0 or r[3] == 0.0}
+        )
 
         matched_objects = []
         for r in rows:
@@ -392,8 +416,10 @@ class ReverseAnalyzer:
             except Exception:
                 tags = {}
 
-            # Tier 1 & 2 waterfall: OSM geometry & tags
-            cc = self.country_matcher.resolve_country(lat, lon, osm_tags=tags)
+            # OSM geometry, then tags, then Wikidata coordinates (relations without located members sit at 0,0)
+            cc = self.country_matcher.resolve_country(
+                lat, lon, osm_tags=tags, wd_item=wd_coords.get(normalize_malformed_qid(qid))
+            )
 
             if cc == target_country:
                 matched_objects.append({
@@ -413,14 +439,43 @@ class ReverseAnalyzer:
 
         return matched_objects
 
+    def _wikidata_coords(self, qids: Set[Optional[str]]) -> Dict[str, Dict[str, float]]:
+        """Coordinates by QID from wikidata_cache, which the forward pass fills before reverse QA runs."""
+        cursor = self.wd_conn.cursor()
+        if not cursor.execute("SELECT 1 FROM sqlite_master WHERE name = 'wikidata_cache'").fetchone():
+            return {}
+        wanted = sorted(q for q in qids if q)
+        coords = {}
+        for i in range(0, len(wanted), 500):
+            chunk = wanted[i:i + 500]
+            placeholders = ",".join("?" for _ in chunk)
+            cursor.execute(f"SELECT qid, lat, lon FROM wikidata_cache WHERE qid IN ({placeholders})", chunk)
+            coords.update({q: {"lat": lat, "lon": lon} for q, lat, lon in cursor.fetchall()})
+        return coords
+
+    def existing_osm_ids(self, objects: List[Dict[str, Any]], wd_entities: Dict[str, Dict[str, Any]]) -> Set[str]:
+        """`objects` plus every element Wikidata points to that the OSM cache holds, tagged or not, in any country."""
+        found = {f"{o['osm_type']}{o['osm_id']}" for o in objects}
+        cursor = self.osm_conn.cursor()
+        for ent in wd_entities.values():
+            for otype, prop in (("n", "p11693"), ("w", "p10689"), ("r", "p402")):
+                for oid in ent.get(prop, []):
+                    if any(
+                        cursor.execute(f"SELECT 1 FROM {table} WHERE osm_type = ? AND osm_id = ?", (otype, oid)).fetchone()
+                        for table in ("osm_linked", "osm_candidates")
+                    ):
+                        found.add(f"{otype}{oid}")
+        return found
+
     def preclassify_multi_tagged(self, objects: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
         """
-        Pre-classifies multi-tagged QIDs across the dataset into 5 buckets:
+        Pre-classifies multi-tagged QIDs across the dataset into 6 buckets:
         1. relation_with_members (benign)
         2. split_linear_ways (benign linear ways e.g. Wadi Hanifah)
         3. place_node_plus_boundary_rel (benign)
         4. duplicate_poi_representation (low severity duplicate)
         5. parent_admin_pollution (high value error e.g. Jazan governorate on villages)
+        6. shared_qid (objects near each other or without coordinates; needs a human look)
         """
         from collections import defaultdict
         qid_groups = defaultdict(list)
@@ -457,17 +512,19 @@ class ReverseAnalyzer:
                         }
                         continue
 
-            # Check 2: Split linear ways (highway, railway, waterway, natural=valley)
-            if all(o["osm_type"] == 'w' for o in grp):
+            # Check 2: Split linear ways (highway, railway, waterway, natural=valley) and their route relations
+            if has_way and not has_node:
                 linear_keys = {"highway", "railway", "waterway"}
                 is_linear = all(
-                    o["main_key"] in linear_keys or o["tags"].get("natural") == "valley"
+                    o["tags"].get("type") in {"route", "route_master", "waterway"} if o["osm_type"] == 'r'
+                    else o["main_key"] in linear_keys or o["tags"].get("natural") == "valley"
                     for o in grp
                 )
                 if is_linear:
+                    rels = [o for o in grp if o["osm_type"] == 'r']
                     multi_info[q] = {
-                        "bucket": "split_linear_ways",
-                        "canonical_osm": None,
+                        "bucket": "relation_with_members" if len(rels) == 1 else "split_linear_ways",
+                        "canonical_osm": f"r{rels[0]['osm_id']}" if len(rels) == 1 else None,
                         "count": len(grp)
                     }
                     continue
@@ -498,14 +555,34 @@ class ReverseAnalyzer:
                         }
                         continue
 
-            # Check 5: Parent admin or unrelated pollution (divergent objects or > 500m apart)
+            # Check 5: Parent admin pollution (objects > 500m apart). Only a lone administrative relation is
+            # a known owner; the tag may be moved only off objects far from it that do not share its name.
+            located = [o for o in grp if o["lat"] != 0.0 and o["lon"] != 0.0]
+            distant = any(self._distance_m(located[0], o) > 500 for o in located[1:])
+            admin_rels = [
+                o for o in grp if o["osm_type"] == 'r' and o["tags"].get("boundary") == "administrative"
+            ]
+            owner = admin_rels[0] if len(admin_rels) == 1 else None
+            misplaced = set()
+            if owner and owner in located:
+                owner_name = normalize_arabic(owner.get("name") or "")
+                misplaced = {
+                    f"{o['osm_type']}{o['osm_id']}" for o in located
+                    if self._distance_m(owner, o) > 500
+                    and not (owner_name and normalize_arabic(o.get("name") or "") == owner_name)
+                }
             multi_info[q] = {
-                "bucket": "parent_admin_pollution",
-                "canonical_osm": None,
-                "count": len(grp)
+                "bucket": "parent_admin_pollution" if distant else "shared_qid",
+                "canonical_osm": f"r{owner['osm_id']}" if owner else None,
+                "count": len(grp),
+                "misplaced": misplaced
             }
 
         return multi_info
+
+    @staticmethod
+    def _distance_m(a: Dict[str, Any], b: Dict[str, Any]) -> int:
+        return haversine_distance_m(a["lat"], a["lon"], b["lat"], b["lon"])
 
     def audit_object(
         self,
@@ -531,6 +608,18 @@ class ReverseAnalyzer:
         # Category 1: Broken OSM Tag (Fix is on OSM)
         # ---------------------------------------------------------
         if not RE_CANONICAL_QID.match(raw_qid):
+            reasons = [f"Tag value '{raw_qid}' does not match canonical QID pattern"]
+            status = wd_entity["status"] if norm_qid and wd_entity else ""
+            fix = {"target": "osm", "action": "replace_tag", "tag": "wikidata", "value": norm_qid or ""}
+            if status == "missing":
+                reasons.append(f"Wikidata entity {norm_qid} does not exist or has been deleted")
+                fix.update(action="remove_tag", value="")
+            elif status == "redirect":
+                reasons.append(f"Wikidata entity {norm_qid} redirects to {wd_entity['redirect_target']}")
+                fix["value"] = wd_entity["redirect_target"]
+            elif not norm_qid:
+                # A list or a mistyped id still holds information; only plain junk may be removed
+                fix = self._review_fix(raw_qid) if re.search(r"[1-9]", raw_qid) else {**fix, "action": "remove_tag"}
             findings.append({
                 "osm_type": otype,
                 "osm_id": oid,
@@ -538,19 +627,17 @@ class ReverseAnalyzer:
                 "kind": "broken_osm_tag",
                 "subkind": "malformed_qid",
                 "confidence": 1.0,
-                "reasons": [f"Tag value '{raw_qid}' does not match canonical QID pattern"],
-                "suggested_fix": {
-                    "target": "osm",
-                    "action": "replace_tag" if norm_qid else "remove_tag",
-                    "tag": "wikidata",
-                    "value": norm_qid or ""
-                },
+                "reasons": reasons,
+                "suggested_fix": fix,
                 "osm": self._format_osm_summary(obj),
                 "wikidata": None
             })
             return findings
 
-        if not wd_entity or wd_entity["status"] == "missing":
+        if not wd_entity:
+            return findings  # Wikidata could not be reached: no verdict
+
+        if wd_entity["status"] == "missing":
             findings.append({
                 "osm_type": otype,
                 "osm_id": oid,
@@ -616,7 +703,11 @@ class ReverseAnalyzer:
             return findings
 
         # Check wrong_wikidata_key: Brand / retail chain tagged on branch POI
-        is_brand_class = any(c in BRAND_OPERATOR_CLASSES for c in p31_list)
+        # A physical class next to a business class (e.g. hospital + enterprise) means the place itself
+        is_brand_class = (
+            any(c in BRAND_OPERATOR_CLASSES for c in p31_list)
+            and not any(c in P31_ONTOLOGY for c in p31_list)
+        )
         if is_brand_class:
             findings.append({
                 "osm_type": otype,
@@ -696,7 +787,7 @@ class ReverseAnalyzer:
                 # Wikidata points to a DIFFERENT ID!
                 other_ids = [x for x in wd_target_osm_ids if x != str_oid]
                 is_stale_upgrade = False
-                # If old ID is no longer in OSM
+                # Old ID absent from the cache, which holds only tagged and named elements: a hint, not proof
                 if other_ids and not any(f"{otype}{x}" in existing_osm_ids for x in other_ids):
                     is_stale_upgrade = True
 
@@ -706,14 +797,14 @@ class ReverseAnalyzer:
                     "qid": raw_qid,
                     "kind": "conflict",
                     "subkind": "stale_node_to_way_upgrade" if is_stale_upgrade else "active_id_conflict",
-                    "confidence": 0.90 if is_stale_upgrade else 0.70,
+                    "confidence": 0.70,
                     "reasons": [
                         f"Wikidata {target_prop} already points to {otype}{','.join(other_ids)}"
-                        + (" (stale element no longer exists in OSM)" if is_stale_upgrade else " (both exist in OSM)")
+                        + (" (element not found in the regional OSM extract)" if is_stale_upgrade else " (both exist in OSM)")
                     ],
                     "suggested_fix": {
                         "target": "wikidata",
-                        "action": "replace_claim" if is_stale_upgrade else "review",
+                        "action": "review",
                         "property": target_prop,
                         "value": str_oid
                     },
@@ -745,12 +836,24 @@ class ReverseAnalyzer:
                     "subkind": "duplicate_poi_representation",
                     "confidence": 0.65,
                     "reasons": [f"QID is shared between a node and way representation within 150m (canonical: {multi_info.get('canonical_osm')})"],
-                    "suggested_fix": {
-                        "target": "osm",
-                        "action": "review_duplicate",
-                        "tag": "wikidata",
-                        "value": raw_qid
-                    },
+                    "suggested_fix": self._review_fix(raw_qid),
+                    "osm": self._format_osm_summary(obj),
+                    "wikidata": self._format_wd_summary(wd_entity)
+                })
+                return findings
+            elif str(oid) in wd_target_osm_ids or multi_info.get("canonical_osm") == f"{otype}{oid}":
+                # The rightful owner of a shared QID keeps its tag
+                pass
+            elif bucket == "shared_qid":
+                findings.append({
+                    "osm_type": otype,
+                    "osm_id": oid,
+                    "qid": raw_qid,
+                    "kind": "conflict",
+                    "subkind": "shared_qid",
+                    "confidence": 0.60,
+                    "reasons": [f"QID is shared by {multi_info['count']} OSM objects; check which one the Wikidata item describes"],
+                    "suggested_fix": self._review_fix(raw_qid),
                     "osm": self._format_osm_summary(obj),
                     "wikidata": self._format_wd_summary(wd_entity)
                 })
@@ -770,7 +873,7 @@ class ReverseAnalyzer:
                         "from_tag": "wikidata",
                         "to_tag": "is_in:wikidata",
                         "value": raw_qid
-                    },
+                    } if f"{otype}{oid}" in multi_info["misplaced"] else self._review_fix(raw_qid),
                     "osm": self._format_osm_summary(obj),
                     "wikidata": self._format_wd_summary(wd_entity)
                 })
@@ -908,6 +1011,11 @@ class ReverseAnalyzer:
 
         return min(max(round(score, 2), 0.0), 1.0), reasons, dist_m
 
+    @staticmethod
+    def _review_fix(qid: str) -> Dict[str, Any]:
+        """No edit is proposed. The UI offers its repair button for target "osm", so the target must differ."""
+        return {"target": "review", "action": "review", "tag": "wikidata", "value": qid}
+
     def _format_osm_summary(self, obj: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "type": obj["osm_type"],
@@ -980,7 +1088,7 @@ def run_reverse_analysis(
     multi_info = analyzer.preclassify_multi_tagged(objects)
 
     # Set of existing OSM IDs in dataset (for stale upgrade detection)
-    existing_osm_ids = {f"{o['osm_type']}{o['osm_id']}" for o in objects}
+    existing_osm_ids = analyzer.existing_osm_ids(objects, wd_entities)
 
     items = []
     counts = {

@@ -10,6 +10,8 @@ Enforces the OpenStreetMap Ground Truth rule by filtering out:
 import re
 from typing import Dict, Any, Tuple
 
+from pipeline.config import P31_ONTOLOGY
+
 # Classes that are explicitly non-physical or not mappable as OSM physical nodes/buildings
 NON_MAPPABLE_P31 = {
     'Q178561',   # battle
@@ -34,7 +36,14 @@ NON_MAPPABLE_P31 = {
     'Q13406554', # sports competition
     'Q21480300', # mass shooting
     'Q198',      # war
+    'Q4167410',  # Wikimedia disambiguation page
+    'Q13406463', # Wikimedia list article
+    'Q4167836',  # Wikimedia category
 }
+
+# Classes that are certainly places, whose description may name an event ("town, site of the Battle of Badr").
+# Mosque is left out: the fetcher assigns it from the name alone, so a mosque bombing can carry it.
+PLACE_P31 = (set(P31_ONTOLOGY) | {'Q39614'}) - {'Q32815'}  # Q39614: cemetery
 
 # Regex for English event/incident descriptions and titles
 RE_NON_PHYSICAL_EN = re.compile(
@@ -48,6 +57,11 @@ RE_NON_PHYSICAL_EN = re.compile(
 RE_NON_PHYSICAL_AR = re.compile(
     r'(جائحة|تفشي مرض|هجوم بمسيرة|حادث طيران|تحطم طائرة|حادثة تفجير|هجوم إرهابي|حريق اندلع|'
     r'معركة |تسلسل زمني|أحداث في سنة|قائمة أحداث|مجزرة|كارثة طبيعية|زلزال |فيضان |احتجاجات |تفجير )'
+)
+
+# "مجزرة" means both massacre and slaughterhouse
+RE_SLAUGHTERHOUSE = re.compile(
+    r'\b(slaughterhouse|abattoir)\b|مسلخ|مجزرة.*(المركزية|الآلية|البلدية|الحديثة|النموذجية)', re.IGNORECASE
 )
 
 def is_physical_mappable(item: Dict[str, Any]) -> Tuple[bool, str]:
@@ -73,6 +87,13 @@ def is_physical_mappable(item: Dict[str, Any]) -> Tuple[bool, str]:
     desc_en = item.get('desc_en') or ''
     desc_ar = item.get('desc_ar') or ''
     
+    if RE_SLAUGHTERHOUSE.search(' '.join((name_en, desc_en, name_ar))):
+        name_ar = name_ar.replace('مجزرة', '')
+        desc_ar = desc_ar.replace('مجزرة', '')
+
+    if p31 in PLACE_P31:
+        desc_en = desc_ar = ''
+
     # Check English title & description for event markers
     if RE_NON_PHYSICAL_EN.search(desc_en) or RE_NON_PHYSICAL_EN.search(name_en):
         return False, "Event / Incident keyword in English title or description"

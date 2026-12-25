@@ -164,6 +164,38 @@ def test_preview_body_cap_streamed_without_content_length(client):
     r = client.post("/api/v1/edits/preview", content=chunks(), headers=headers)
     assert r.status_code == 413
 
+def test_reverse_rate_limit_returns_429(client):
+    headers = {"X-Real-IP": "198.51.100.82"}
+    statuses = [client.get("/api/v1/reverse?cc=bh&page_size=1", headers=headers).status_code for _ in range(121)]
+    assert statuses == [200] * 120 + [429]
+
+
+def test_every_route_declares_its_rate_limit():
+    # slowapi's default limit does not reach routes added with include_router.
+    from app.limiter import limiter
+    from app.routers import healthz, me, preview, reverse
+
+    declared = set(limiter._route_limits) | limiter._exempt_routes
+    for module in (healthz, me, preview, reverse, verify_mod):
+        for route in module.router.routes:
+            assert f"{route.endpoint.__module__}.{route.endpoint.__name__}" in declared, route.path
+
+
+def test_health_checks_are_not_rate_limited(client):
+    headers = {"X-Real-IP": "198.51.100.83"}
+    assert {client.get("/api/healthz", headers=headers).status_code for _ in range(125)} == {200}
+
+
+def test_verify_reports_redirected_items(client):
+    entity = {"id": "Q42", "lastrevid": 5, "claims": {}, "redirects": {"from": "Q59431323", "to": "Q42"}}
+    _install_mock_upstream(client, lambda req: httpx.Response(200, json={"entities": {"Q59431323": entity}}))
+    r = client.get("/api/v1/verify/Q59431323?osm_type=node&osm_id=1", headers={"X-Real-IP": "198.51.100.84"})
+    assert r.status_code == 200
+    data = r.json()
+    assert (data["exists"], data["status"], data["redirect_to"]) == (True, "redirected", "Q42")
+    assert "wikidata" not in data
+
+
 def test_reverse_rejects_unknown_country_code(client):
     for bad in ("xx", "../sa", "SA ", ""):
         r = client.get("/api/v1/reverse", params={"cc": bad})

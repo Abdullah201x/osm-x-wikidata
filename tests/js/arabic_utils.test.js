@@ -87,6 +87,21 @@ describe('ArabicUtils.matchesQuery (search filter)', () => {
     expect(ArabicUtils.matchesQuery(item, 'جدة')).toBe(false);
   });
 
+  it('matches across digit scripts, Persian letters, Arabic punctuation and the spacing of عبد', () => {
+    const named = name => [999, 0, 0, 6, 0, name, ''];
+    expect(ArabicUtils.matchesQuery(named('مدرسة ١٢'), 'مدرسة 12')).toBe(true);
+    expect(ArabicUtils.matchesQuery(named('مدرسة 12'), 'مدرسة ۱۲')).toBe(true);
+    expect(ArabicUtils.matchesQuery(named('مدرسة ١٢'), 'مدرسة 13')).toBe(false);
+    expect(ArabicUtils.matchesQuery(named('مسجد عبد الله'), 'عبدالله')).toBe(true);
+    expect(ArabicUtils.matchesQuery(named('مسجد عبدالله'), 'عبد الله')).toBe(true);
+    expect(ArabicUtils.matchesQuery(named('مسجد علي'), 'علی')).toBe(true);
+    expect(ArabicUtils.matchesQuery(named('جامع الراجحي، الرياض'), 'الراجحي الرياض')).toBe(true);
+  });
+
+  it('does not match everything on a punctuation-only query', () => {
+    for (const q of ['???', '؟؟', '-', 'ـ']) expect(ArabicUtils.matchesQuery(item, q)).toBe(false);
+  });
+
   it('copes with items that have no names', () => {
     expect(ArabicUtils.matchesQuery([1, 0, 0, 1, 0], 'abc')).toBe(false);
   });

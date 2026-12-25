@@ -41,7 +41,11 @@ def match_country_items(country_code: str, wd_items: List[Dict[str, Any]]) -> Di
     cursor.execute("SELECT qid, osm_type, osm_id FROM osm_linked")
     linked_map = {}
     for qid, otype, oid in cursor.fetchall():
-        linked_map[qid.strip()] = f"{otype}{oid}"
+        qids = [q.strip() for q in qid.split(";") if q.strip()]
+        for q in qids:
+            # An element tagged with this QID alone is a better link than one sharing it (wikidata=Q1;Q2)
+            if len(qids) == 1 or q not in linked_map:
+                linked_map[q] = f"{otype}{oid}"
 
     # Load candidate POIs for the country's bounding box
     bbox = c_info["bbox"]

@@ -6,8 +6,10 @@ Uses in-memory SQLite fixtures with explicit UTF-8 string encoding.
 import sqlite3
 import pytest
 
+import pipeline.reverse_matcher as rm
 from pipeline.reverse_matcher import (
     ReverseAnalyzer,
+    fetch_tagged_qids_batch,
     normalize_malformed_qid,
     init_tagged_qid_cache
 )
@@ -341,4 +343,228 @@ def test_stale_node_to_way_upgrade(in_memory_dbs):
     f = findings[0]
     assert f["kind"] == "conflict"
     assert f["subkind"] == "stale_node_to_way_upgrade"
+    # The cache cannot prove that way 4000 was deleted, so no claim replacement is proposed
+    assert f["suggested_fix"]["action"] == "review"
 
+
+# --- Wikidata lookups ---
+
+class _Response:
+    headers = {}
+
+    def __init__(self, status_code, payload=None):
+        self.status_code = status_code
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+@pytest.fixture
+def api(monkeypatch):
+    """Stubs wbgetentities: set api.reply to a function from the requested ids to a _Response."""
+    class Api:
+        reply = None
+        requests = []
+
+    state = Api()
+    state.requests = []
+
+    def get(self, url, timeout=None):
+        ids = url.split("&ids=")[1].split("&")[0].split("|")
+        state.requests.append(ids)
+        return state.reply(ids)
+
+    monkeypatch.setattr(rm.requests.Session, "get", get)
+    monkeypatch.setattr(rm.time, "sleep", lambda s: None)
+    return state
+
+
+def _entities(ids):
+    return _Response(200, {"entities": {q: {"id": q, "lastrevid": 1} for q in ids}})
+
+
+def _statuses(conn):
+    return dict(conn.execute(f"SELECT qid, status FROM {rm.TAGGED_CACHE_TABLE}"))
+
+
+@pytest.mark.parametrize("failure", [
+    _Response(503),
+    _Response(500),
+    _Response(200, {"error": {"code": "maxlag"}}),
+    _Response(200, {}),
+])
+def test_failed_lookup_gives_no_verdict_and_is_not_cached(in_memory_dbs, api, failure):
+    osm_conn, wd_conn = in_memory_dbs
+    api.reply = lambda ids: failure
+    result = fetch_tagged_qids_batch(["Q851"], wd_conn)
+    assert result == {}
+    assert _statuses(wd_conn) == {}
+    assert len(api.requests) == 4
+    assert ReverseAnalyzer(osm_conn, wd_conn).audit_object(_obj("n", 1), None, None, set()) == []
+
+
+def test_failed_lookup_falls_back_to_the_expired_row(in_memory_dbs, api):
+    _, wd_conn = in_memory_dbs
+    api.reply = _entities
+    fetch_tagged_qids_batch(["Q851"], wd_conn)
+    api.reply = lambda ids: _Response(503)
+    result = fetch_tagged_qids_batch(["Q851"], wd_conn, force_refresh=True)
+    assert result["Q851"]["status"] == "exists"
+
+
+def test_one_nonexistent_qid_does_not_fail_its_batch(in_memory_dbs, api):
+    _, wd_conn = in_memory_dbs
+
+    def reply(ids):
+        for bad in ("Q99999999999", "Q99999999998"):
+            if bad in ids:
+                return _Response(200, {"error": {"code": "no-such-entity", "id": bad}})
+        return _entities(ids)
+
+    api.reply = reply
+    result = fetch_tagged_qids_batch(["Q1", "Q99999999999", "Q2", "Q99999999998"], wd_conn)
+    assert {q: e["status"] for q, e in result.items()} == {
+        "Q1": "exists", "Q2": "exists", "Q99999999999": "missing", "Q99999999998": "missing"
+    }
+    assert len(api.requests) == 3
+
+
+def test_redirect_is_read_from_the_entity(in_memory_dbs, api):
+    _, wd_conn = in_memory_dbs
+    api.reply = lambda ids: _Response(200, {"entities": {
+        "Q59431323": {"id": "Q42", "redirects": {"from": "Q59431323", "to": "Q42"}}
+    }})
+    ent = fetch_tagged_qids_batch(["Q59431323"], wd_conn)["Q59431323"]
+    assert (ent["status"], ent["redirect_target"]) == ("redirect", "Q42")
+
+
+def test_rows_cached_by_the_old_parser_are_discarded():
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE tagged_qid_cache (qid TEXT, status TEXT, fetched_at INTEGER)")
+    conn.execute("CREATE INDEX idx_tagged_fetched ON tagged_qid_cache(fetched_at)")
+    init_tagged_qid_cache(conn)
+    assert _statuses(conn) == {}
+    assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'tagged_qid_cache'").fetchone() is None
+    conn.execute(f"INSERT INTO {rm.TAGGED_CACHE_TABLE} (qid, status) VALUES ('Q1', 'exists')")
+    init_tagged_qid_cache(conn)
+    assert _statuses(conn) == {"Q1": "exists"}, "only the old table is dropped"
+
+
+# --- Verdicts ---
+
+def _obj(otype, oid, key="building", val="yes", lat=24.7, lon=46.7, qid="Q9", name="", **tags):
+    return {
+        "osm_type": otype, "osm_id": oid, "lat": lat, "lon": lon, "qid": qid, "name": name, "name_ar": "",
+        "name_en": "", "main_key": key, "main_val": val, "tags": {key: val, **tags}
+    }
+
+
+def _wd(p31, **extra):
+    return {"qid": "Q9", "status": "exists", "labels": {}, "descriptions": {}, "p31": p31, **extra}
+
+
+def _audit_group(dbs, objects, entity):
+    analyzer = ReverseAnalyzer(*dbs)
+    info = analyzer.preclassify_multi_tagged(objects)["Q9"]
+    ids = {f"{o['osm_type']}{o['osm_id']}" for o in objects}
+    return {f"{o['osm_type']}{o['osm_id']}": analyzer.audit_object(o, entity, info, ids) for o in objects}
+
+
+def test_adjacent_objects_sharing_a_qid_are_only_sent_to_review(in_memory_dbs):
+    found = _audit_group(
+        in_memory_dbs, [_obj("w", 1), _obj("w", 2, "leisure", "park", lat=24.7001)], _wd(["Q16917"])
+    )
+    for f in (found["w1"][0], found["w2"][0]):
+        assert f["subkind"] == "shared_qid"
+        assert f["suggested_fix"]["action"] == "review"
+        assert f["suggested_fix"]["target"] == "review", "the UI offers its repair button for target 'osm'"
+
+
+@pytest.mark.parametrize("p402", [["1"], []])
+def test_governorate_relation_keeps_its_qid_and_distant_villages_do_not(in_memory_dbs, p402):
+    found = _audit_group(in_memory_dbs, [
+        _obj("r", 1, "boundary", "administrative", name="محافظة"),
+        _obj("n", 2, "place", "village", lat=24.9, name="قرية"),
+        _obj("n", 3, "place", "town", lat=24.9, name="محافظة"),
+        _obj("n", 4, "place", "village", lat=0.0, lon=0.0, name="بلا موقع"),
+    ], _wd(["Q66661665"], p402=p402))
+    assert not any(f["kind"] == "conflict" for f in found["r1"])
+    assert found["n2"][0]["suggested_fix"]["to_tag"] == "is_in:wikidata"
+    assert found["n3"][0]["suggested_fix"]["action"] == "review", "the place node of the same name"
+    assert found["n4"][0]["suggested_fix"]["action"] == "review", "no distance can be drawn from (0, 0)"
+
+
+def test_distant_objects_without_a_known_owner_go_to_review(in_memory_dbs):
+    found = _audit_group(in_memory_dbs, [_obj("n", 1), _obj("n", 2, lat=25.5)], _wd(["Q66661665"]))
+    assert found["n1"][0]["subkind"] == "parent_admin_pollution"
+    assert found["n1"][0]["suggested_fix"]["action"] == "review"
+
+
+def test_object_wikidata_already_links_to_is_not_in_conflict(in_memory_dbs):
+    found = _audit_group(in_memory_dbs, [_obj("w", 1), _obj("n", 2, lat=25.5)], _wd(["Q16917"], p10689=["1"]))
+    assert not any(f["kind"] == "conflict" for f in found["w1"])
+
+
+def test_route_relation_with_unlisted_ways_is_benign(in_memory_dbs):
+    found = _audit_group(in_memory_dbs, [
+        _obj("r", 1, "", "", type="route"),
+        _obj("w", 2, "highway", "primary"),
+        _obj("w", 3, "highway", "primary", lat=25.5),
+    ], _wd(["Q34442"]))
+    assert found["w2"] == found["w3"] == []
+    assert not any(f["kind"] == "conflict" for f in found["r1"])
+
+
+@pytest.mark.parametrize("p31", [["Q11707"], ["Q16917", "Q4830453"]])
+def test_restaurant_and_business_running_a_place_keep_their_qid(in_memory_dbs, p31):
+    findings = ReverseAnalyzer(*in_memory_dbs).audit_object(_obj("n", 1), _wd(p31), None, {"n1"})
+    assert not any(f["kind"] == "broken_osm_tag" for f in findings)
+
+
+def test_element_wikidata_points_to_is_found_without_a_wikidata_tag(in_memory_dbs):
+    osm_conn, wd_conn = in_memory_dbs
+    osm_conn.execute("CREATE TABLE osm_candidates (osm_type TEXT, osm_id INTEGER)")
+    osm_conn.execute("INSERT INTO osm_candidates VALUES ('n', 55)")
+    analyzer = ReverseAnalyzer(osm_conn, wd_conn)
+    ent = _wd(["Q16917"], p11693=["55", "56"], p10689=[], p402=[])
+    ids = analyzer.existing_osm_ids([_obj("n", 1)], {"Q9": ent})
+    assert ids == {"n1", "n55"}
+    assert analyzer.audit_object(_obj("n", 1), ent, None, ids)[0]["subkind"] == "active_id_conflict"
+
+
+@pytest.mark.parametrize("raw", ["Q1;Q2", "q0", "q0851", "Q0"])
+def test_ambiguous_or_invalid_qids_are_not_normalized(raw):
+    assert normalize_malformed_qid(raw) is None
+
+
+@pytest.mark.parametrize("raw, entity, action, value", [
+    ("Q1;Q2", None, "review", "Q1;Q2"),
+    ("q0851", None, "review", "q0851"),
+    ("yes", None, "remove_tag", ""),
+    ("q999", {"status": "missing"}, "remove_tag", ""),
+    ("q100", {"status": "redirect", "redirect_target": "Q200"}, "replace_tag", "Q200"),
+])
+def test_malformed_tag_repairs_lose_nothing(in_memory_dbs, raw, entity, action, value):
+    f = ReverseAnalyzer(*in_memory_dbs).audit_object(_obj("n", 1, qid=raw), entity, None, {"n1"})[0]
+    assert f["subkind"] == "malformed_qid"
+    assert (f["suggested_fix"]["action"], f["suggested_fix"]["value"]) == (action, value)
+
+
+def test_relation_without_coordinates_gets_its_country_from_wikidata(in_memory_dbs):
+    osm_conn, wd_conn = in_memory_dbs
+    osm_conn.executemany("INSERT INTO osm_linked VALUES ('r',?,0.0,0.0,?,'','','','','','{}')", [(1, "Q9"), (2, "Q8")])
+    wd_conn.execute("CREATE TABLE wikidata_cache (qid TEXT, lat REAL, lon REAL)")
+    wd_conn.execute("INSERT INTO wikidata_cache VALUES ('Q9', 24.7, 46.7)")
+    analyzer = ReverseAnalyzer(osm_conn, wd_conn)
+    analyzer.country_matcher.match_point = lambda lat, lon: "SA" if (lat, lon) == (24.7, 46.7) else None
+    try:
+        objects = analyzer.load_country_linked_objects("SA")
+    finally:
+        del analyzer.country_matcher.match_point
+    assert [o["osm_id"] for o in objects] == [1]
+
+    findings = analyzer.audit_object(objects[0], _wd(["Q34442"], lat=24.7, lon=46.7), None, {"r1"})
+    backlink = next(f for f in findings if f["kind"] == "missing_backlink")
+    assert backlink["wikidata"]["dist_m"] is None
+    assert not any("Proximity" in r or "proximity" in r for r in backlink["reasons"])

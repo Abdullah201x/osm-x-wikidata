@@ -79,3 +79,29 @@ def test_summary_schema_structure():
     for cc, cdata in summary["countries"].items():
         assert "reverse_counts" in cdata
         assert "osm_linked" in cdata
+
+
+def test_skip_reverse_keeps_the_last_reverse_counts(tmp_path, monkeypatch):
+    """--skip-reverse must not record zero QA findings over the day's real progress row."""
+    import json
+    import os
+    import sys
+    import update_data as ud
+
+    pbf = tmp_path / "x.osm.pbf"
+    pbf.write_bytes(b"")
+    monkeypatch.setenv("OSM_PBF", os.environ.get("OSM_PBF", ""))  # main() sets it; restore afterwards
+    monkeypatch.setattr(ud, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(ud, "extract_pbf_to_cache", lambda *a, **k: (1, 1))
+    monkeypatch.setattr(ud, "extract_and_cache_gcc_boundaries", lambda *a, **k: None)
+    monkeypatch.setattr(ud, "fetch_country_wikidata", lambda *a, **k: [])
+    monkeypatch.setattr(ud, "match_country_items", lambda *a: {
+        "counts": {"total": 0, "missing": 0, "candidates": 0, "linked": 0}, "items": []})
+    monkeypatch.setattr(ud, "run_reverse_analysis", lambda *a, **k: {
+        "counts": {"missing_backlink": 5, "broken_osm_tag": 2, "conflict": 3}})
+
+    for extra in ([], ["--skip-reverse"]):
+        monkeypatch.setattr(sys, "argv", ["update_data.py", "--country", "kw", "--pbf", str(pbf), *extra])
+        ud.main()
+        [row] = json.loads((tmp_path / "progress.json").read_text(encoding="utf-8"))["rows"]
+        assert (row["missing_backlink"], row["broken"], row["conflict"]) == (5, 2, 3)

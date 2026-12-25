@@ -85,15 +85,40 @@ const WikidataEdit = {
     return Math.min(seconds, this.MAX_RETRY_WAIT_SECONDS) * 1000;
   },
 
+  /** Error for a write that Wikidata may have saved although we got no usable answer. */
+  _unconfirmedWrite(reason) {
+    const err = new Error(i18n("wdWriteUnconfirmed", { error: reason }));
+    err.unconfirmed = true;
+    return err;
+  },
+
+  /** Error from an API error body. `notWritten` marks a definite refusal. */
+  _apiError(error) {
+    const code = error.code || "";
+    const reason = error.info || code || "Wikidata API returned error";
+    if (code.startsWith("internal_api_error")) return this._unconfirmedWrite(reason);
+    const err = new Error(reason);
+    err.code = code;
+    err.notWritten = true;
+    return err;
+  },
+
   /**
-   * Action API request that waits and retries on `maxlag` errors and on
-   * HTTP 429/503, honouring Retry-After. Resolves the parsed JSON body.
+   * Action API write that waits and retries on `maxlag` errors, on HTTP 429 and on
+   * HTTP 503 with Retry-After. Resolves the parsed JSON body. Any other lost or
+   * unreadable answer may hide a saved edit, so it is never retried here.
    */
   async _actionApiRequest(url, init) {
     for (let attempt = 0; ; attempt++) {
-      const res = await fetch(url, init);
-      const throttled = res.status === 429 || res.status === 503;
-      const json = res.ok ? await res.json() : null;
+      let res;
+      let json;
+      try {
+        res = await fetch(url, init);
+        json = res.ok ? await res.json() : null;
+      } catch (e) {
+        throw this._unconfirmedWrite(e.message);
+      }
+      const throttled = res.status === 429 || (res.status === 503 && !!res.headers?.get?.("Retry-After"));
       const lagged = json?.error?.code === "maxlag";
 
       if ((throttled || lagged) && attempt < this.MAX_ATTEMPTS - 1) {
@@ -112,7 +137,12 @@ const WikidataEdit = {
         err.detail = detail;
         throw err;
       }
-      if (!res.ok) throw new Error(`Wikidata API request failed: HTTP ${res.status}`);
+      if (res.status >= 500) throw this._unconfirmedWrite(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const err = new Error(`Wikidata API request failed: HTTP ${res.status}`);
+        err.notWritten = true;
+        throw err;
+      }
       return json;
     }
   },
@@ -149,6 +179,38 @@ const WikidataEdit = {
       }
       return res.json();
     }
+  },
+
+  /**
+   * Live read right before adding a statement the item is believed to lack.
+   * Throws if the item already has one or cannot be read; returns the revision read.
+   */
+  async _requireNoStatement(qid, property, token, endpoints) {
+    const fail = (reason) => new Error(i18n("wdLiveCheckFailed", { qid, error: reason }));
+    let data;
+    try {
+      const res = await fetch(`${endpoints.wikidataApi}?action=wbgetentities&ids=${qid}&props=info%7Cclaims&format=json&crossorigin=1`, {
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Api-User-Agent": "OSMxWikidataLinker/2.0 (https://wikidata.saudiosm.org)"
+        }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
+    } catch (e) {
+      throw fail(e.message);
+    }
+    const entity = data?.entities?.[qid];
+    if (data?.error || !entity || "missing" in entity || !entity.claims || !(entity.lastrevid > 0)) {
+      throw fail(data?.error?.info || "item not found");
+    }
+    if (entity.redirects) throw fail(`redirect to ${entity.redirects.to}`);
+    if (entity.claims[property]?.length) {
+      const err = new Error(i18n("wdStatementExists", { qid, prop: property }));
+      err.code = "STATEMENT_EXISTS";
+      throw err;
+    }
+    return entity.lastrevid;
   },
 
   // The backend only knows production Wikidata, so sandbox (test.wikidata.org)
@@ -300,6 +362,37 @@ const WikidataEdit = {
     let warnings = [];
     let missingConstraints = [];
     let osmCoords = null;
+    const alreadyLinked = (preview) => {
+      this.markReverseResolved(`${type}${idStr}:${cleanQid}:missing_backlink`, {
+        qid: cleanQid,
+        osm_type: type,
+        osm_id: idStr,
+        property: property,
+        action: "already_linked",
+        resolved_at: Date.now()
+      });
+      return {
+        success: true,
+        skipped: true,
+        method: "already_linked",
+        warnings,
+        missingConstraints,
+        osmCoords,
+        unreferencedStatementId: preview.unreferenced_statement_id || null
+      };
+    };
+    // A write with an unknown outcome is never repeated: only a live re-check showing the
+    // statement counts as success, anything else surfaces the error.
+    const resolveUnconfirmed = async (err) => {
+      if (this._previewApplies(endpoints)) {
+        const recheck = await this.previewEdit(cleanQid, type, idStr, property).catch((e) => {
+          console.warn("Could not re-check the item after an unconfirmed write:", e);
+          return null;
+        });
+        if (recheck?.valid && recheck.status === "already_linked") return alreadyLinked(recheck);
+      }
+      throw err;
+    };
     if (this._previewApplies(endpoints)) {
       const preview = await this.previewEdit(cleanQid, type, idStr, property);
       warnings = preview.warnings || [];
@@ -312,23 +405,7 @@ const WikidataEdit = {
         throw err;
       }
       if (preview.status === "already_linked") {
-        this.markReverseResolved(`${type}${idStr}:${cleanQid}:missing_backlink`, {
-          qid: cleanQid,
-          osm_type: type,
-          osm_id: idStr,
-          property: property,
-          action: "already_linked",
-          resolved_at: Date.now()
-        });
-        return {
-          success: true,
-          skipped: true,
-          method: "already_linked",
-          warnings,
-          missingConstraints,
-          osmCoords,
-          unreferencedStatementId: preview.unreferenced_statement_id || null
-        };
+        return alreadyLinked(preview);
       }
       if (baserevid === undefined && preview.baserevid > 0) baserevid = preview.baserevid;
     }
@@ -338,7 +415,10 @@ const WikidataEdit = {
 
     // 1. Try Wikibase Action API: wbcreateclaim + wbsetreference
     try {
-      const csrfToken = await this.getCsrfToken(token);
+      const csrfToken = await this.getCsrfToken(token).catch((e) => {
+        e.notWritten = true;
+        throw e;
+      });
       const fields = {
         action: "wbcreateclaim",
         format: "json",
@@ -363,54 +443,54 @@ const WikidataEdit = {
         body: new URLSearchParams(fields).toString()
       });
 
-      if (json.error) {
-        throw new Error(json.error.info || json.error.code || "Wikidata API returned error");
-      }
-      if (json.claim) {
-        const referenced = await this._attachOsmReference(
-          json.claim.id,
-          type,
-          idStr,
-          token,
-          csrfToken,
-          endpoints,
-          summary,
-          effectiveMaxlag,
-          json.pageinfo?.lastrevid || 0
-        );
-        const editRecord = {
-          id: json.claim.id,
-          qid: cleanQid,
-          property: property,
-          osmType: type,
-          osmId: idStr,
-          batchId: activeBatch,
-          timestamp: Date.now(),
-          user: WikidataAuth.getUser()?.username || "You",
-          url: `https://www.wikidata.org/wiki/${cleanQid}`
-        };
-        this.logHistory(editRecord);
-        this.markReverseResolved(`${type}${idStr}:${cleanQid}:missing_backlink`, {
-          qid: cleanQid,
-          osm_type: type,
-          osm_id: idStr,
-          property: property,
-          action: "wikidata_backlink",
-          resolved_at: Date.now()
-        });
-        return {
-          success: true,
-          method: "wbcreateclaim",
-          data: json,
-          warnings,
-          referenced,
-          missingConstraints,
-          osmCoords
-        };
-      }
+      if (json?.error) throw this._apiError(json.error);
+      if (!json?.claim) throw this._unconfirmedWrite("no statement in the response");
+      const referenced = await this._attachOsmReference(
+        json.claim.id,
+        type,
+        idStr,
+        token,
+        csrfToken,
+        endpoints,
+        summary,
+        effectiveMaxlag,
+        json.pageinfo?.lastrevid || 0
+      );
+      const editRecord = {
+        id: json.claim.id,
+        qid: cleanQid,
+        property: property,
+        osmType: type,
+        osmId: idStr,
+        batchId: activeBatch,
+        timestamp: Date.now(),
+        user: WikidataAuth.getUser()?.username || "You",
+        url: `https://www.wikidata.org/wiki/${cleanQid}`
+      };
+      this.logHistory(editRecord);
+      this.markReverseResolved(`${type}${idStr}:${cleanQid}:missing_backlink`, {
+        qid: cleanQid,
+        osm_type: type,
+        osm_id: idStr,
+        property: property,
+        action: "wikidata_backlink",
+        resolved_at: Date.now()
+      });
+      return {
+        success: true,
+        method: "wbcreateclaim",
+        data: json,
+        warnings,
+        referenced,
+        missingConstraints,
+        osmCoords
+      };
     } catch (err) {
       // The server asked us to slow down; a second write path would ignore that.
       if (err.busy) throw err;
+      if (!err.notWritten) return resolveUnconfirmed(err);
+      // REST sends no base revision, so it would bypass the edit-conflict check.
+      if (err.code === "editconflict" || err.code === "ratelimited") throw err;
       console.warn("wbcreateclaim attempt failed, trying REST API v1:", err);
       lastError = err;
     }
@@ -438,10 +518,10 @@ const WikidataEdit = {
           "Content-Type": "application/json"
         },
         body: JSON.stringify(payload)
-      });
+      }).catch((e) => { throw this._unconfirmedWrite(e.message); });
 
       if (restRes.ok) {
-        const restJson = await restRes.json();
+        const restJson = await restRes.json().catch(() => ({}));
         const editRecord = {
           id: restJson.id || `${cleanQid}$statement`,
           qid: cleanQid,
@@ -472,11 +552,13 @@ const WikidataEdit = {
           osmCoords
         };
       } else {
+        if (restRes.status >= 500) throw this._unconfirmedWrite(`HTTP ${restRes.status}`);
         const errText = await restRes.text();
         throw new Error(`REST API failed: HTTP ${restRes.status} ${errText}`);
       }
     } catch (restErr) {
       console.error("Both wbcreateclaim and REST API failed:", restErr);
+      if (restErr.unconfirmed) return resolveUnconfirmed(restErr);
       throw lastError || restErr;
     }
   },
@@ -513,10 +595,12 @@ const WikidataEdit = {
     };
 
     const csrfToken = await this.getCsrfToken(token);
+    const baserevid = await this._requireNoStatement(cleanQid, "P625", token, endpoints);
     const fields = {
       action: "wbcreateclaim",
       format: "json",
       entity: cleanQid,
+      baserevid: String(baserevid),
       property: "P625",
       snaktype: "value",
       value: JSON.stringify(coordValue),
@@ -535,9 +619,8 @@ const WikidataEdit = {
       body: new URLSearchParams(fields).toString()
     });
 
-    if (json.error) {
-      throw new Error(json.error.info || json.error.code || "Wikidata API returned error");
-    }
+    if (json?.error) throw this._apiError(json.error);
+    if (!json?.claim) throw this._unconfirmedWrite("no statement in the response");
 
     const referenced = await this._attachOsmReference(
       json.claim?.id,
@@ -641,11 +724,13 @@ const WikidataEdit = {
     const endpoints = WikidataAuth.getEndpoints();
     const effectiveMaxlag = options.maxlag ?? this.MAXLAG_INTERACTIVE_SECONDS;
     const csrfToken = await this.getCsrfToken(token);
+    const baserevid = await this._requireNoStatement(cleanQid, "P131", token, endpoints);
 
     const fields = {
       action: "wbcreateclaim",
       format: "json",
       entity: cleanQid,
+      baserevid: String(baserevid),
       property: "P131",
       snaktype: "value",
       value: JSON.stringify({ "entity-type": "item", "numeric-id": numericId, id: cleanP131 }),
@@ -664,9 +749,8 @@ const WikidataEdit = {
       body: new URLSearchParams(fields).toString()
     });
 
-    if (json.error) {
-      throw new Error(json.error.info || json.error.code || "Wikidata API returned error");
-    }
+    if (json?.error) throw this._apiError(json.error);
+    if (!json?.claim) throw this._unconfirmedWrite("no statement in the response");
 
     const referenced = await this._attachOsmReference(
       json.claim?.id,

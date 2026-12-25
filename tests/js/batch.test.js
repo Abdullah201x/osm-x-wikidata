@@ -145,3 +145,124 @@ describe('WikidataEdit.addBatchOsmBacklinks', () => {
     expect(addOne).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('BatchManager upload', () => {
+  const $ = (id) => document.getElementById(id);
+  let finish, link;
+  const ok = (it) => ({ item: it, success: true, qid: it.qid, osmRef: it.osmRef, name: it.nameAr });
+  const settle = async (toResult = ok) => {
+    const list = link.mock.calls.at(-1)[0];
+    const results = list.map(toResult);
+    const failCount = results.filter((r) => !r.success).length;
+    finish({ results, failCount, successCount: list.length - failCount, changesetId: '1', changesetUrl: 'https://x/1' });
+  };
+  const stage = (n, country = 'ae') => {
+    for (let i = 1; i <= n; i++) BatchManager.add(tuple(i, `n${i}`), `n${i}`, '', {}, country);
+  };
+
+  beforeEach(() => {
+    loadScript('translations.js', ['TRANSLATIONS', 'i18n']);
+    loadScript('tools.js', ['escapeHtml', 'icon']);
+    loadScript('notify.js', ['Notify']).Notify.clear();
+    loadScript('osm_oauth.js', ['OsmAuth']);
+    globalThis.LiveVerifier = { markVerifiedLocally: vi.fn() };
+    globalThis.confirm = vi.fn(() => true);
+    document.body.innerHTML = `<div id="batch-modal"><div id="batch-items-list"></div><textarea id="batch-comment-input"></textarea>
+      <div id="batch-progress-box"><span id="batch-progress-text"></span></div>
+      <button id="btn-batch-clear-all"></button><button id="btn-batch-upload-confirm"></button></div>`;
+    vi.spyOn(OsmAuth, 'isLoggedIn').mockReturnValue(true);
+    link = vi.spyOn(OsmAuth, 'linkOsmElementsBatch').mockImplementation(() => new Promise((r) => { finish = r; }));
+    BatchManager.init();
+  });
+  afterEach(() => {
+    delete window.currentMode;
+    delete window.selectedItem;
+    delete window.selectItem;
+  });
+
+  it('does not start a second upload when the modal is reopened', async () => {
+    stage(2);
+    BatchManager.openModal();
+    const run = BatchManager.executeUpload();
+    BatchManager.openModal();
+    expect($('btn-batch-upload-confirm').disabled).toBe(true);
+    await BatchManager.executeUpload();
+    expect(link).toHaveBeenCalledOnce();
+    await settle();
+    await run;
+    expect(BatchManager._uploading).toBe(false);
+  });
+
+  it('keeps items staged while the upload ran', async () => {
+    stage(2);
+    const run = BatchManager.executeUpload();
+    BatchManager.add(tuple(99, 'n99'));
+    await settle();
+    await run;
+    expect(BatchManager.getStagedItems().map((it) => it.qid)).toEqual(['Q99']);
+  });
+
+  it('uploads at most 25 items and leaves the rest ready for the next run', async () => {
+    stage(30);
+    BatchManager.openModal();
+    expect($('batch-comment-input').value).toContain('Link 25 features');
+    const run = BatchManager.executeUpload();
+    expect(link.mock.calls[0][0]).toHaveLength(25);
+    expect(confirm.mock.calls[0][0]).toContain('next upload: 5');
+    await settle();
+    await run;
+    expect(BatchManager.count()).toBe(5);
+    expect($('btn-batch-upload-confirm').disabled).toBe(false);
+    expect($('batch-progress-box').style.display).toBe('block');
+  });
+
+  it('names the country of the items, not the one on screen', () => {
+    stage(2);
+    BatchManager.openModal();
+    expect($('batch-comment-input').value).toContain('United Arab Emirates');
+    BatchManager.add(tuple(50, 'n50'), 'n50', '', {}, 'kw');
+    BatchManager.openModal();
+    expect($('batch-comment-input').value).toContain('in GCC');
+  });
+
+  it('keeps a conflicting item staged and shows why', async () => {
+    stage(2);
+    const run = BatchManager.executeUpload();
+    await settle((it) => (it.qid === 'Q1' ? ok(it)
+      : { item: it, success: false, qid: it.qid, code: 'WIKIDATA_CONFLICT', error: 'Already linked to <Q5>' }));
+    await run;
+    expect(BatchManager.getStagedItems().map((it) => it.qid)).toEqual(['Q2']);
+    expect($('batch-progress-box').textContent).toContain('Already linked to <Q5>');
+  });
+
+  it('explains an expired session in the active language', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    globalThis.currentLang = 'ar';
+    stage(1);
+    link.mockRejectedValue(new Error('AUTH_EXPIRED'));
+    await BatchManager.executeUpload();
+    expect($('batch-progress-text').textContent.trim()).toBe(TRANSLATIONS.ar.tagRepairAuthExpired);
+    expect(BatchManager._uploading).toBe(false);
+  });
+
+  it('reports a full browser storage instead of claiming the item was staged', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    expect(BatchManager.add(tuple(1))).toBe(false);
+    expect(document.querySelectorAll('.toast--error')).toHaveLength(1);
+  });
+
+  it('does not open a reverse finding in the forward inspector when clearing', () => {
+    window.selectItem = vi.fn();
+    window.selectedItem = { qid: 'Q1' };
+    window.currentMode = 'reverse';
+    stage(1);
+    $('btn-batch-clear-all').click();
+    expect(window.selectItem).not.toHaveBeenCalled();
+    window.currentMode = 'forward';
+    stage(1);
+    BatchManager.openModal(); // re-enables the button
+    $('btn-batch-clear-all').click();
+    expect(window.selectItem).toHaveBeenCalledOnce();
+  });
+});

@@ -3,6 +3,7 @@ import { loadScript, stubLocation, jsonResponse } from './load-script.js';
 
 let OsmAuth;
 beforeAll(() => {
+  loadScript('translations.js', ['TRANSLATIONS', 'i18n']);
   OsmAuth = loadScript('osm_oauth.js', ['OsmAuth']).OsmAuth;
 });
 
@@ -425,4 +426,98 @@ describe('OsmAuth.repairOsmTag', () => {
     expect(updateBody).not.toContain('k="wikidata"');
     expect(updateBody).toContain('<tag k="name" v="Old place"/>');
   });
+});
+
+/** Stateful fake OSM API holding one tag list per element. */
+function fakeOsm(elements) {
+  const log = { changesets: 0, puts: [], closed: 0 };
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const ok = (body) => ({ ok: true, status: 200, text: async () => String(body) });
+    if (url.endsWith('/changeset/create')) return ok(`${900 + ++log.changesets}`);
+    if (url.endsWith('/close')) return log.closed++, ok('');
+    const ref = url.split('/api/0.6/')[1];
+    if (init.method === 'PUT') {
+      log.puts.push(ref);
+      const doc = new DOMParser().parseFromString(init.body, 'application/xml');
+      elements[ref] = Object.fromEntries([...doc.querySelectorAll('tag')].map((t) => [t.getAttribute('k'), t.getAttribute('v')]));
+      return ok('2');
+    }
+    const [type, id] = ref.split('/');
+    const tags = Object.entries(elements[ref]).map(([k, v]) => `<tag k="${k}" v="${v}"/>`).join('');
+    return ok(`<osm><${type} id="${id}" version="1" lat="1" lon="2">${tags}</${type}></osm>`);
+  }));
+  return log;
+}
+
+describe('linking never overwrites another wikidata value', () => {
+  beforeEach(() => {
+    localStorage.setItem('osm_access_token', 'T');
+    window.currentLang = 'en';
+    vi.stubGlobal('LiveVerifier', { markVerifiedLocally: vi.fn() });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    delete window.currentLang;
+    vi.unstubAllGlobals();
+  });
+
+  it('single link throws WIKIDATA_CONFLICT before opening a changeset', async () => {
+    const elements = { 'node/1': { name: 'X', wikidata: 'Q999' } };
+    const log = fakeOsm(elements);
+    const err = await OsmAuth.linkOsmElement('node/1', 'Q1').catch((e) => e);
+    expect(err).toMatchObject({ code: 'WIKIDATA_CONFLICT', existingQid: 'Q999' });
+    expect(err.message).toContain('Q999');
+    expect(log.changesets).toBe(0);
+    expect(elements['node/1'].wikidata).toBe('Q999');
+  });
+
+  it('single link still fills a missing or empty tag', async () => {
+    const elements = { 'node/1': { name: 'X' }, 'node/2': { wikidata: '' } };
+    fakeOsm(elements);
+    await OsmAuth.linkOsmElement('node/1', 'Q1');
+    await OsmAuth.linkOsmElement('node/2', 'Q2');
+    expect(elements).toEqual({ 'node/1': { name: 'X', wikidata: 'Q1' }, 'node/2': { wikidata: 'Q2' } });
+  });
+
+  it('batch fails only the conflicting item, also when two QIDs target one element', async () => {
+    const elements = { 'node/1': { name: 'X' } };
+    const log = fakeOsm(elements);
+    const res = await OsmAuth.linkOsmElementsBatch([{ osmRef: 'n1', qid: 'Q1' }, { osmRef: 'n1', qid: 'Q2' }]);
+    expect(res).toMatchObject({ successCount: 1, failCount: 1 });
+    expect(res.results[1]).toMatchObject({ success: false, qid: 'Q2', code: 'WIKIDATA_CONFLICT', existingQid: 'Q1' });
+    expect(elements['node/1'].wikidata).toBe('Q1');
+    expect(log).toMatchObject({ puts: ['node/1'], closed: 1 });
+  });
+
+  it('refuses more than 100 items before opening a changeset', async () => {
+    const log = fakeOsm({});
+    const items = Array.from({ length: 101 }, (_, i) => ({ osmRef: `n${i + 1}`, qid: `Q${i + 1}` }));
+    await expect(OsmAuth.linkOsmElementsBatch(items)).rejects.toThrow(/100/);
+    expect(log.changesets).toBe(0);
+  });
+
+  it('localizes the progress messages', async () => {
+    window.currentLang = 'ar';
+    fakeOsm({ 'node/1': {} });
+    const messages = [];
+    await OsmAuth.linkOsmElementsBatch([{ osmRef: 'n1', qid: 'Q1', nameAr: 'مسجد' }], '', 'sa', (p) => messages.push(p.message));
+    expect(messages).toEqual([
+      'جارٍ فتح مجموعة تعديل في OSM...',
+      'جارٍ تحديث 1/1: مسجد (n1)...',
+      'جارٍ إغلاق مجموعة التعديل في OSM...',
+    ]);
+  });
+});
+
+it('exportHistoryCsv neutralises spreadsheet formulas', () => {
+  let csv = '';
+  vi.stubGlobal('Blob', class { constructor(parts) { csv = parts.join(''); } });
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:x' });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  localStorage.setItem('osm_wd_changeset_history', JSON.stringify([{
+    changesetId: '1', timestamp: 0, user: '@me', comment: '=HYPERLINK("x")', items: [{ name: '+1', qid: 'Q1', osmRef: 'n1', status: '-x' }],
+  }]));
+  OsmAuth.exportHistoryCsv();
+  vi.unstubAllGlobals();
+  for (const cell of [`"'@me"`, `"'=HYPERLINK(""x"")"`, `"'+1"`, `"'-x"`, '"Q1"']) expect(csv).toContain(cell);
 });

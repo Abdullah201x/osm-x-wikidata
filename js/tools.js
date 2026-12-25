@@ -80,27 +80,31 @@ const MappingTools = {
       url += `&select=${ref.type}${ref.id}`;
     }
     try {
-      await fetch(url);
-      return true;
+      return this._josmAccepted(await fetch(url));
     } catch (e) {
       Notify.error(i18n("josmError"));
       return false;
     }
   },
 
+  /** JOSM answers refused or unknown commands with an HTTP error, which fetch() does not throw on. */
+  _josmAccepted(res) {
+    if (!res.ok) Notify.error(i18n("josmRejected", { status: res.status }));
+    return res.ok;
+  },
+
   /**
-   * JOSM Remote Control: Push tags to currently selected object or specific element.
+   * JOSM Remote Control: Load an element and offer the wikidata tag for it.
    */
   async josmAddTags(osmRef, qid) {
-    const tagsParam = `wikidata=${qid}`;
-    let url = `${this.JOSM_BASE}/add_tags?tags=${encodeURIComponent(tagsParam)}`;
     const ref = osmRef ? OsmAuth.parseOsmRef(osmRef) : null;
-    if (ref) {
-      url += `&url=${encodeURIComponent(`https://www.openstreetmap.org/${ref.type}/${ref.id}`)}`;
+    if (!ref) {
+      Notify.info(i18n("josmNeedsElement"));
+      return false;
     }
+    const url = `${this.JOSM_BASE}/load_object?objects=${ref.type}${ref.id}&addtags=${encodeURIComponent(`wikidata=${qid}`)}`;
     try {
-      await fetch(url);
-      return true;
+      return this._josmAccepted(await fetch(url));
     } catch (e) {
       Notify.error(i18n("josmError"));
       return false;
@@ -212,14 +216,24 @@ const MappingTools = {
     const cleanName = name.replace(/"/g, '\\"');
 
     // Find main key/val pair from generated tags
-    let mainK = "amenity", mainV = "place_of_worship";
-    for (let k of ["amenity", "historic", "tourism", "place", "shop", "leisure", "natural", "waterway", "aeroway"]) {
+    let mainK = "", mainV = "";
+    for (let k of ["amenity", "historic", "tourism", "place", "shop", "leisure", "natural", "waterway", "aeroway", "man_made", "boundary"]) {
       if (tags[k]) {
         mainK = k;
         mainV = tags[k];
         break;
       }
     }
+
+    const categoryClause = mainK ? `\n  nwr["${mainK}"="${mainV}"];` : "";
+    const categoryStyle = mainK ? `
+node["${mainK}"="${mainV}"],
+way["${mainK}"="${mainV}"],
+relation["${mainK}"="${mainV}"] {
+  color: #e07a00;
+  fill-color: #e07a00;
+  fill-opacity: 0.4;
+}` : "";
 
     const bboxRadius = 0.02; // ~2.2 km around the item
     const south = (lat - bboxRadius).toFixed(4);
@@ -229,8 +243,7 @@ const MappingTools = {
 
     return `[out:json][timeout:60][bbox:${south},${west},${north},${east}];
 (
-  nwr["name"="${cleanName}"];
-  nwr["${mainK}"="${mainV}"];
+  nwr["name"="${cleanName}"];${categoryClause}
 );
 out body;
 >;
@@ -241,14 +254,7 @@ node, way, relation {
   color: #c8102e;
   fill-color: #c8102e;
   fill-opacity: 0.3;
-}
-node["${mainK}"="${mainV}"],
-way["${mainK}"="${mainV}"],
-relation["${mainK}"="${mainV}"] {
-  color: #e07a00;
-  fill-color: #e07a00;
-  fill-opacity: 0.4;
-}
+}${categoryStyle}
 node["wikidata"="${qid}"],
 way["wikidata"="${qid}"],
 relation["wikidata"="${qid}"] {
@@ -286,6 +292,8 @@ relation["wikidata"="${qid}"] {
       6: "Places of Worship"
     };
 
+    const maxPerGroup = 3000;
+    let exported = 0;
     const grouped = {};
     for (let it of items) {
       const cat = it[3] || 5;
@@ -306,7 +314,8 @@ relation["wikidata"="${qid}"] {
       const groupName = catMap[catId] || `Category ${catId}`;
       xml += `  <group name="${escapeXml(groupName)}">\n`;
 
-      const groupItems = grouped[catId].slice(0, 3000);
+      const groupItems = grouped[catId].slice(0, maxPerGroup);
+      exported += groupItems.length;
       for (let it of groupItems) {
         const qid = `Q${it[0]}`;
         const name = it[5] || it[6] || qid;
@@ -328,6 +337,9 @@ relation["wikidata"="${qid}"] {
       xml,
       "application/xml;charset=utf-8;"
     );
+    if (exported < items.length) {
+      Notify.info(i18n("josmPresetsTruncated", { exported, total: items.length, max: maxPerGroup }));
+    }
   },
 
   /**
@@ -378,6 +390,11 @@ relation["wikidata"="${qid}"] {
   exportCsv(items, countryCode) {
     const headers = ["QID", "Latitude", "Longitude", "Category_ID", "Status_Code", "Name_AR", "Name_EN", "P31", "OSM_Ref", "Candidate_Info", "Wikipedia_AR", "Website", "Dissolved", "Wikipedia_EN"];
     const rows = [headers.join(",")];
+    // Labels are publicly editable; a leading apostrophe stops spreadsheets running them as formulas.
+    const cell = (value) => {
+      const s = String(value || "");
+      return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+    };
 
     for (let it of items) {
       const row = [
@@ -386,13 +403,13 @@ relation["wikidata"="${qid}"] {
         it[2],
         it[3],
         it[4],
-        `"${(it[5] || '').replace(/"/g, '""')}"`,
-        `"${(it[6] || '').replace(/"/g, '""')}"`,
+        cell(it[5]),
+        cell(it[6]),
         it[7] || "",
         it[8] || "",
-        `"${(it[9] || '').replace(/"/g, '""')}"`,
-        `"${(it[11] || '').replace(/"/g, '""')}"`,
-        `"${(it[12] || '').replace(/"/g, '""')}"`,
+        cell(it[9]),
+        cell(it[11]),
+        cell(it[12]),
         it[13] || "",
         `"${this.getEnglishWikipediaUrl(it[15])}"`
       ];

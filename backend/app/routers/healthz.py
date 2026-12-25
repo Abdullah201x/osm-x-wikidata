@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from app.config import MAX_DATASET_AGE_HOURS
+from app.limiter import limiter
 
 router = APIRouter(tags=["health"])
 
@@ -24,10 +25,12 @@ def parse_summary_timestamp(value: str) -> datetime:
     return dt
 
 @router.api_route("/api/healthz", methods=["GET", "HEAD"])
+@limiter.exempt
 def healthz():
     return {"status": "ok"}
 
 @router.api_route("/api/healthz/freshness", methods=["GET", "HEAD"])
+@limiter.exempt
 def freshness(request: Request):
     """
     Returns 200 when dataset is fresh, 503 when older than MAX_DATASET_AGE_HOURS (default 216h / 9d),

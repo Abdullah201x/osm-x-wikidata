@@ -417,3 +417,40 @@ def test_rust_and_python_bbox_stay_in_sync():
         assert tuple(float(x) for x in f) == expected
     # Both round coordinates to 6 decimals
     assert "{:.6}" in rs and "round(" in py and ", 6)" in py
+
+
+@pytest.mark.parametrize("backend", ["rust", "python"])
+def test_interrupted_reparse_is_not_taken_for_a_current_cache(tmp_path, monkeypatch, backend):
+    db = str(tmp_path / "int.db")
+    monkeypatch.setattr(pbf_extractor, "OSM_CACHE_DB", db)
+    pbf = tmp_path / "x.osm.pbf"
+    pbf.write_bytes(b"")
+    monkeypatch.setattr(pbf_extractor, "assert_not_history_file", lambda p: None)
+    monkeypatch.setattr(pbf_extractor, "find_rust_extractor", lambda: "rust.exe" if backend == "rust" else None)
+    scans = []
+
+    def scan(*a, **k):
+        scans.append(1)
+        conn = sqlite3.connect(db)
+        conn.execute("INSERT INTO osm_linked (osm_type, osm_id, lat, lon, qid) VALUES ('n', 1, 24.0, 46.0, 'Q1')")
+        conn.commit()
+        conn.close()
+        if len(scans) == 2:
+            raise KeyboardInterrupt
+        return {}
+
+    class FakeHandler:
+        apply_file = scan
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(pbf_extractor, "run_rust_extractor", scan)
+    monkeypatch.setattr(pbf_extractor, "GCCPbfHandler", FakeHandler)
+    extract_pbf_to_cache(str(pbf))
+    extract_pbf_to_cache(str(pbf))
+    assert len(scans) == 1  # an intact cache is still reused
+    with pytest.raises(KeyboardInterrupt):
+        extract_pbf_to_cache(str(pbf), force_reparse=True)
+    extract_pbf_to_cache(str(pbf))
+    assert len(scans) == 3

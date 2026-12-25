@@ -111,32 +111,32 @@
         <section class="stats-control-group">
           <div class="stats-header-row">
             <h2 data-i18n="mapKey">مفتاح الخريطة</h2>
-            <button id="btn-toggle-viewport-stats" class="filter-chip" title="حساب الإحصائيات لمجال الرؤية الحالي فقط" data-i18n-title="attrViewportStats" data-i18n="toggleViewportStats">في العرض الحالي</button>
+            <button id="btn-toggle-viewport-stats" class="filter-chip" aria-pressed="false" title="حساب الإحصائيات لمجال الرؤية الحالي فقط" data-i18n-title="attrViewportStats" data-i18n="toggleViewportStats">في العرض الحالي</button>
           </div>
           <div class="linked-share">
             <div class="sign-road" id="linked-road"></div>
             <span id="linked-share-label"></span>
           </div>
           <div class="status-metric-grid" role="group" aria-label="حالة الربط" data-i18n-aria="filterStatus">
-            <button type="button" class="key-row status-filter-btn active" data-status="all" id="stat-total-card">
+            <button type="button" class="key-row status-filter-btn active" aria-pressed="true" data-status="all" id="stat-total-card">
               <i class="dot dot--all" aria-hidden="true"></i>
               <span class="stat-lbl" id="stat-total-lbl" data-i18n="statTotal">كل العناصر</span>
               <span class="stat-sub-inview" id="stat-total-inview"></span>
               <b class="stat-val" id="stat-total-val">0</b>
             </button>
-            <button type="button" class="key-row status-filter-btn" data-status="0" id="stat-missing-card" data-import-only hidden>
+            <button type="button" class="key-row status-filter-btn" aria-pressed="false" data-status="0" id="stat-missing-card" data-import-only hidden>
               <i class="dot dot--status-0" aria-hidden="true"></i>
               <span class="stat-lbl" id="stat-missing-lbl" data-i18n="statMissing">غير موجود في OSM</span>
               <span class="stat-sub-inview" id="stat-missing-inview"></span>
               <b class="stat-val" id="stat-missing-val">0</b>
             </button>
-            <button type="button" class="key-row status-filter-btn" data-status="1" id="stat-candidates-card">
+            <button type="button" class="key-row status-filter-btn" aria-pressed="false" data-status="1" id="stat-candidates-card">
               <i class="dot dot--status-1" aria-hidden="true"></i>
               <span class="stat-lbl" id="stat-candidates-lbl" data-i18n="statCandidates">ينتظر المراجعة</span>
               <span class="stat-sub-inview" id="stat-candidates-inview"></span>
               <b class="stat-val" id="stat-candidates-val">0</b>
             </button>
-            <button type="button" class="key-row status-filter-btn" data-status="2" id="stat-linked-card">
+            <button type="button" class="key-row status-filter-btn" aria-pressed="false" data-status="2" id="stat-linked-card">
               <i class="dot dot--status-2" aria-hidden="true"></i>
               <span class="stat-lbl" id="stat-linked-lbl" data-i18n="statLinked">مرتبط</span>
               <span class="stat-sub-inview" id="stat-linked-inview"></span>
@@ -151,11 +151,11 @@
           <section>
             <h2 data-i18n="mapKey">مفتاح الخريطة</h2>
             <div class="reverse-kind-pill-group" role="group" aria-label="نوع التدقيق العكسي" data-i18n-aria="reverseFilterKind">
-              <button type="button" class="key-row reverse-filter-btn active" data-kind="all"><i class="dot dot--all" aria-hidden="true"></i><span data-i18n="kindAll">الكل</span></button>
-              <button type="button" class="key-row reverse-filter-btn" data-kind="missing_backlink"><i class="dot dot--missing_backlink" aria-hidden="true"></i><span data-i18n="kindMissingBacklink">روابط خلفية</span><b data-kind-count="missing_backlink"></b></button>
-              <button type="button" class="key-row reverse-filter-btn" data-kind="broken_osm_tag"><i class="dot dot--broken_osm_tag" aria-hidden="true"></i><span data-i18n="kindBrokenTag">وسوم تالفة</span><b data-kind-count="broken_osm_tag"></b></button>
-              <button type="button" class="key-row reverse-filter-btn" data-kind="conflict"><i class="dot dot--conflict" aria-hidden="true"></i><span data-i18n="kindConflict">تعارضات</span><b data-kind-count="conflict"></b></button>
-              <button type="button" class="key-row reverse-filter-btn" data-kind="review_gap"><i class="dot dot--review_gap" aria-hidden="true"></i><span data-i18n="kindReviewGap">فجوات</span><b data-kind-count="review_gap"></b></button>
+              <button type="button" class="key-row reverse-filter-btn active" aria-pressed="true" data-kind="all"><i class="dot dot--all" aria-hidden="true"></i><span data-i18n="kindAll">الكل</span></button>
+              <button type="button" class="key-row reverse-filter-btn" aria-pressed="false" data-kind="missing_backlink"><i class="dot dot--missing_backlink" aria-hidden="true"></i><span data-i18n="kindMissingBacklink">روابط خلفية</span><b data-kind-count="missing_backlink"></b></button>
+              <button type="button" class="key-row reverse-filter-btn" aria-pressed="false" data-kind="broken_osm_tag"><i class="dot dot--broken_osm_tag" aria-hidden="true"></i><span data-i18n="kindBrokenTag">وسوم تالفة</span><b data-kind-count="broken_osm_tag"></b></button>
+              <button type="button" class="key-row reverse-filter-btn" aria-pressed="false" data-kind="conflict"><i class="dot dot--conflict" aria-hidden="true"></i><span data-i18n="kindConflict">تعارضات</span><b data-kind-count="conflict"></b></button>
+              <button type="button" class="key-row reverse-filter-btn" aria-pressed="false" data-kind="review_gap"><i class="dot dot--review_gap" aria-hidden="true"></i><span data-i18n="kindReviewGap">فجوات</span><b data-kind-count="review_gap"></b></button>
             </div>
           </section>
         </div>
@@ -203,10 +203,10 @@
             <summary><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="refineLabel">تصفية</span> <span class="refine-count" id="refine-count-forward"></span></summary>
             <div class="control-group">
               <div class="filter-chips-container">
-                <button id="chip-wiki" class="filter-chip" data-filter="wiki"><span data-i18n="chipHasWiki">مقال ويكيبيديا</span></button>
-                <button id="chip-missing-ar" class="filter-chip" data-filter="missing-ar"><span data-i18n="chipMissingAr">بلا مقال عربي</span></button>
-                <button id="chip-photo" class="filter-chip" data-filter="photo"><span data-i18n="chipHasPhoto">صورة كومنز</span></button>
-                <button id="chip-demolished" class="filter-chip active" data-filter="demolished"><span data-i18n="chipHideDemolished">إخفاء المهدم</span></button>
+                <button id="chip-wiki" class="filter-chip" aria-pressed="false" data-filter="wiki"><span data-i18n="chipHasWiki">مقال ويكيبيديا</span></button>
+                <button id="chip-missing-ar" class="filter-chip" aria-pressed="false" data-filter="missing-ar"><span data-i18n="chipMissingAr">بلا مقال عربي</span></button>
+                <button id="chip-photo" class="filter-chip" aria-pressed="false" data-filter="photo"><span data-i18n="chipHasPhoto">صورة كومنز</span></button>
+                <button id="chip-demolished" class="filter-chip active" aria-pressed="true" data-filter="demolished"><span data-i18n="chipHideDemolished">إخفاء المهدم</span></button>
               </div>
             </div>
 
@@ -262,9 +262,9 @@
             <div class="control-group">
               <h3 data-i18n="reverseConfidence">مستوى الدقة والثقة</h3>
               <div class="filter-chips-container">
-                <button id="chip-rev-high" class="filter-chip active" data-conf="high" data-i18n="confHigh">دقة عالية (≥ 85%)</button>
-                <button id="chip-rev-med" class="filter-chip active" data-conf="medium" data-i18n="confMedium">دقة متوسطة</button>
-                <button id="chip-rev-low" class="filter-chip" data-conf="low" data-i18n="confLow">دقة منخفضة</button>
+                <button id="chip-rev-high" class="filter-chip active" aria-pressed="true" data-conf="high" data-i18n="confHigh">دقة عالية (≥ 85%)</button>
+                <button id="chip-rev-med" class="filter-chip active" aria-pressed="true" data-conf="medium" data-i18n="confMedium">دقة متوسطة</button>
+                <button id="chip-rev-low" class="filter-chip" aria-pressed="false" data-conf="low" data-i18n="confLow">دقة منخفضة</button>
               </div>
             </div>
           </details>
@@ -319,11 +319,11 @@
       <div id="map"></div>
 
       <nav class="floating-basemap-bar" aria-label="خريطة الأساس" data-i18n-aria="attrBasemap">
-        <button class="basemap-btn active" data-bm="light" data-i18n="bmLight">فاتح</button>
-        <button class="basemap-btn" data-bm="satellite" data-i18n="bmSatellite">قمر صناعي</button>
-        <button class="basemap-btn" data-bm="streets" data-i18n="bmStreets">شوارع</button>
-        <button class="basemap-btn" data-bm="topo" data-i18n="bmTopo">تضاريس</button>
-        <button class="basemap-btn" data-bm="dark" data-i18n="bmDark">داكن</button>
+        <button class="basemap-btn active" aria-pressed="true" data-bm="light" data-i18n="bmLight">فاتح</button>
+        <button class="basemap-btn" aria-pressed="false" data-bm="satellite" data-i18n="bmSatellite">قمر صناعي</button>
+        <button class="basemap-btn" aria-pressed="false" data-bm="streets" data-i18n="bmStreets">شوارع</button>
+        <button class="basemap-btn" aria-pressed="false" data-bm="topo" data-i18n="bmTopo">تضاريس</button>
+        <button class="basemap-btn" aria-pressed="false" data-bm="dark" data-i18n="bmDark">داكن</button>
       </nav>
 
       <!-- Shown when items are staged -->
@@ -395,10 +395,10 @@
           <h3><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg> <span data-i18n="aboutContactHeading">قنوات التواصل والمطور:</span></h3>
           <ul>
             <li><strong>OpenStreetMap:</strong> <a href="https://www.openstreetmap.org/user/Alshowaiey" target="_blank" rel="noopener">Alshowaiey ↗</a></li>
-            <li><strong>Direct OSM Message:</strong> <a href="https://www.openstreetmap.org/message/new/Alshowaiey" target="_blank" rel="noopener" data-i18n="aboutSendMsg">إرسال رسالة مباشرة على OSM ↗</a></li>
-            <li><strong>GitHub Repository:</strong> <a href="https://github.com/Abdullah201x/osm-x-wikidata" target="_blank" rel="noopener">Abdullah201x/osm-x-wikidata ↗</a></li>
-            <li><strong>Saudi OSM Community:</strong> <a href="https://t.me/OSMSaudi" target="_blank" rel="noopener">Telegram @OSMSaudi ↗</a></li>
-            <li><strong>Official Import & Compliance Guide:</strong> <a href="https://github.com/Abdullah201x/osm-x-wikidata/blob/main/docs/OSM_IMPORT_GUIDELINES.md" target="_blank" rel="noopener">OSM_IMPORT_GUIDELINES.md ↗</a></li>
+            <li><strong data-i18n="aboutOsmMsgLabel">رسالة مباشرة على OSM:</strong> <a href="https://www.openstreetmap.org/message/new/Alshowaiey" target="_blank" rel="noopener" data-i18n="aboutSendMsg">إرسال رسالة مباشرة على OSM ↗</a></li>
+            <li><strong data-i18n="aboutRepoLabel">المستودع على GitHub:</strong> <a href="https://github.com/Abdullah201x/osm-x-wikidata" target="_blank" rel="noopener">Abdullah201x/osm-x-wikidata ↗</a></li>
+            <li><strong data-i18n="aboutCommunityLabel">مجتمع OSM السعودي:</strong> <a href="https://t.me/OSMSaudi" target="_blank" rel="noopener">Telegram @OSMSaudi ↗</a></li>
+            <li><strong data-i18n="aboutImportGuideLabel">دليل الاستيراد والالتزام:</strong> <a href="https://github.com/Abdullah201x/osm-x-wikidata/blob/main/docs/OSM_IMPORT_GUIDELINES.md" target="_blank" rel="noopener">OSM_IMPORT_GUIDELINES.md ↗</a></li>
           </ul>
         </div>
 
@@ -646,9 +646,9 @@
           <input type="text" id="history-search-input" class="search-box" placeholder="بحث بالاسم أو QID أو رقم المجموعة…" data-i18n-placeholder="attrHistorySearch" />
         </div>
         <div class="history-filter-pills">
-          <button class="history-filter-btn active" data-filter="all" data-i18n="historyFilterAll">الكل</button>
-          <button class="history-filter-btn" data-filter="batch" data-i18n="historyFilterBatch">مجمعة</button>
-          <button class="history-filter-btn" data-filter="single" data-i18n="historyFilterSingle">مفردة</button>
+          <button class="history-filter-btn active" aria-pressed="true" data-filter="all" data-i18n="historyFilterAll">الكل</button>
+          <button class="history-filter-btn" aria-pressed="false" data-filter="batch" data-i18n="historyFilterBatch">مجمعة</button>
+          <button class="history-filter-btn" aria-pressed="false" data-filter="single" data-i18n="historyFilterSingle">مفردة</button>
         </div>
         <div class="history-export-btns">
           <button id="btn-history-export-csv" class="btn btn-history-action" title="تصدير CSV" data-i18n-title="attrHistoryCsv"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> CSV</button>
@@ -695,6 +695,7 @@
   <script src="js/map.js?v=27"></script>
   <script src="js/tag_repair_dialog.js?v=27"></script>
   <script src="js/progress_chart.js?v=27"></script>
+  <script src="js/reverse_reasons.js?v=27"></script>
   <script src="js/modal_a11y.js?v=27"></script>
   <script src="js/app.js?v=27"></script>
 

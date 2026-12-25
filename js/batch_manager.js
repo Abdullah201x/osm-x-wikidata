@@ -6,7 +6,11 @@
 
 const BatchManager = {
   STORAGE_KEY: "osm_wd_staged_batch",
+  /** Documented limit per changeset; anything beyond it stays queued for the next upload. */
+  BATCH_CAP: 25,
   _progressTemplate: null,
+  /** True while an upload runs, so reopening the modal cannot start a second one. */
+  _uploading: false,
 
   getStagedItems() {
     try {
@@ -23,8 +27,10 @@ const BatchManager = {
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(items));
       this.updateBadgeCount();
       window.dispatchEvent(new CustomEvent("osm-batch-updated", { detail: items }));
+      return true;
     } catch (e) {
       console.error("Failed to save staged batch:", e);
+      return false;
     }
   },
 
@@ -68,8 +74,17 @@ const BatchManager = {
 
     const items = this.getStagedItems();
     items.push(stagedItem);
-    this.saveStagedItems(items);
+    if (!this.saveStagedItems(items)) {
+      Notify.error(i18n("batchStorageFull"));
+      return false;
+    }
     return true;
+  },
+
+  /** Country shared by all items, or "" (shown as GCC) when they span several. */
+  batchCountry(items) {
+    const codes = new Set(items.map(it => it.country));
+    return codes.size === 1 ? items[0].country || "" : "";
   },
 
   remove(qid) {
@@ -124,7 +139,6 @@ const BatchManager = {
   renderModalContent() {
     const items = this.getStagedItems();
     const t = TRANSLATIONS[window.currentLang || "ar"];
-    const country = window.currentCountry || "sa";
 
     const countEl = document.getElementById("batch-modal-count");
     if (countEl) countEl.innerText = items.length;
@@ -135,7 +149,7 @@ const BatchManager = {
     const uploadBtn = document.getElementById("btn-batch-upload-confirm");
     const clearBtn = document.getElementById("btn-batch-clear-all");
 
-    this.resetProgressBox();
+    if (!this._uploading) this.resetProgressBox();
 
     if (items.length === 0) {
       if (listContainer) listContainer.style.display = "none";
@@ -149,8 +163,8 @@ const BatchManager = {
     if (emptyState) emptyState.style.display = "none";
     if (listContainer) listContainer.style.display = "flex";
     if (configSection) configSection.style.display = "block";
-    if (uploadBtn) uploadBtn.disabled = false;
-    if (clearBtn) clearBtn.disabled = false;
+    if (uploadBtn) uploadBtn.disabled = this._uploading;
+    if (clearBtn) clearBtn.disabled = this._uploading;
 
     // Render items list
     listContainer.innerHTML = items.map((it, idx) => {
@@ -186,7 +200,8 @@ const BatchManager = {
     // Auto-generate suggested comment
     const commentInput = document.getElementById("batch-comment-input");
     if (commentInput) {
-      commentInput.value = OsmAuth.generateChangesetComment(items, country);
+      const batch = items.slice(0, this.BATCH_CAP);
+      commentInput.value = OsmAuth.generateChangesetComment(batch, this.batchCountry(batch));
       this.updateCommentLength();
     }
   },
@@ -230,6 +245,7 @@ const BatchManager = {
   },
 
   async executeUpload() {
+    if (this._uploading) return;
     const t = TRANSLATIONS[window.currentLang || "ar"];
 
     if (!OsmAuth.isLoggedIn()) {
@@ -240,13 +256,17 @@ const BatchManager = {
       return;
     }
 
-    const items = this.getStagedItems();
-    if (items.length === 0) return;
+    const staged = this.getStagedItems();
+    if (staged.length === 0) return;
+    const items = staged.slice(0, this.BATCH_CAP);
 
     const commentInput = document.getElementById("batch-comment-input");
     const comment = commentInput ? commentInput.value.trim() : "";
 
-    const confirmMsg = i18n("confirmBatchUpload", { n: items.length });
+    let confirmMsg = i18n("confirmBatchUpload", { n: items.length });
+    if (staged.length > items.length) {
+      confirmMsg += `\n\n${i18n("batchCapNote", { cap: this.BATCH_CAP, rest: staged.length - items.length })}`;
+    }
 
     if (!confirm(confirmMsg)) return;
 
@@ -263,11 +283,12 @@ const BatchManager = {
     if (uploadBtn) uploadBtn.disabled = true;
     if (clearBtn) clearBtn.disabled = true;
 
+    this._uploading = true;
     try {
       const res = await OsmAuth.linkOsmElementsBatch(
         items,
         comment,
-        window.currentCountry || "sa",
+        this.batchCountry(items),
         (prog) => {
           if (progressText) progressText.innerText = prog.message;
           if (progressBar) {
@@ -287,9 +308,12 @@ const BatchManager = {
         }
       }
 
-      // Remove uploaded items from the queue; keep failed ones staged so they can be retried
-      const failedQids = new Set(res.results.filter(r => !r.success).map(r => r.qid || r.item?.qid));
-      this.saveStagedItems(items.filter(it => failedQids.has(it.qid)));
+      // Remove only uploaded items; failed ones stay for a retry. Re-read the queue, because
+      // items may have been staged while the upload ran.
+      const uploadedQids = new Set(res.results.filter(r => r.success).map(r => r.qid));
+      this.saveStagedItems(this.getStagedItems().filter(it => !uploadedQids.has(it.qid)));
+      this._uploading = false;
+      if (this.count() > 0) this.renderModalContent();
 
       // Refresh map & stats immediately so pushed features disappear from map
       if (typeof window.refreshViewAfterPush === "function") {
@@ -304,12 +328,16 @@ const BatchManager = {
 
       // Show completion celebration in modal
       if (progressBox) {
+        const failures = res.results.filter(r => !r.success);
+        progressBox.style.display = "block";
         progressBox.innerHTML = `
           <div class="batch-success-box">
             <div class="batch-success-icon">${res.failCount > 0 ? icon("alert") : icon("check")}</div>
             <h4>${escapeHtml(res.failCount > 0 ? i18n("batchPartialTitle", { ok: res.successCount, failed: res.failCount }) : t.batchSuccessTitle)}</h4>
             ${res.failCount > 0
-              ? `<p>${escapeHtml(i18n("batchFailedKept"))}</p>`
+              ? `<p>${escapeHtml(i18n("batchFailedKept"))}</p>
+                 <ul class="batch-failed-list">${failures.map(r =>
+                   `<li><bdi>${escapeHtml(r.name || r.item?.displayName || r.qid)}</bdi>: <bdi>${escapeHtml(r.error)}</bdi></li>`).join("")}</ul>`
               : `<p>${t.batchSuccessMessage || "All items were linked in a single changeset on OSM."}</p>`}
             <div class="batch-success-links">
               <a href="${res.changesetUrl}" target="_blank" rel="noopener" class="btn btn-direct-link">
@@ -338,10 +366,14 @@ const BatchManager = {
     } catch (err) {
       console.error("Batch upload failed:", err);
       if (progressText) {
-        progressText.innerHTML = `<span class="text-missing">${icon("alert")} Error: ${escapeHtml(err.message)}</span>`;
+        const expired = err.message === "AUTH_EXPIRED" || err.message === "NOT_AUTHENTICATED";
+        const msg = expired ? i18n("tagRepairAuthExpired") : `${t.linkError} ${err.message}`;
+        progressText.innerHTML = `<span class="text-missing">${icon("alert")} ${escapeHtml(msg)}</span>`;
       }
       if (uploadBtn) uploadBtn.disabled = false;
       if (clearBtn) clearBtn.disabled = false;
+    } finally {
+      this._uploading = false;
     }
   },
 
@@ -369,7 +401,8 @@ const BatchManager = {
         if (confirm(msg)) {
           this.clear();
           this.renderModalContent();
-          if (window.selectedItem && typeof window.selectItem === "function") {
+          // In reverse mode selectedItem is a reverse finding, which selectItem() cannot render.
+          if (window.currentMode !== "reverse" && window.selectedItem && typeof window.selectItem === "function") {
             window.selectItem(window.selectedItem);
           }
         }

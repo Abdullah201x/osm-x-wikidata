@@ -94,6 +94,13 @@ describe('HistoryManager tabs and pace panel', () => {
 
   const cards = () => [...document.querySelectorAll('#history-timeline-container .history-card')].map((c) => c.dataset.csid);
 
+  it('keeps the pressed state in sync when changing filters', () => {
+    const filters = [...document.querySelectorAll('.history-filter-btn')];
+    filters[1].click();
+    expect(filters.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(filters.filter(b => b.classList.contains('active'))).toEqual([filters[1]]);
+  });
+
   it('the OSM tab hides repairs; the Reverse fixes tab shows only repairs', () => {
     HistoryManager.render();
     expect(cards()).toEqual(['1']);
@@ -128,5 +135,30 @@ describe('HistoryManager tabs and pace panel', () => {
     HistoryManager.render();
     expect(document.getElementById('history-pace').classList.contains('is-high')).toBe(true);
     expect(document.getElementById('history-pace-hint').textContent).toContain('123 edits today');
+  });
+});
+
+describe('HistoryManager Wikidata history', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ['changesets', 'elements', 'batch', 'single']
+      .map((k) => `<span id="history-kpi-${k}"></span>`).join('') + '<button id="btn-history-clear"></button>';
+  });
+
+  it('counts edits sharing a group as a batch and lone edits as single', () => {
+    HistoryManager.renderWikidataKpis([{ batchId: 'a' }, { batchId: 'a' }, { batchId: 'b' }, {}]);
+    expect(document.getElementById('history-kpi-batch').innerText).toBe('1');
+    expect(document.getElementById('history-kpi-single').innerText).toBe('2');
+  });
+
+  it('clears the Wikidata history along with the OSM one', () => {
+    const key = 'osm_wd_wikidata_edit_history';
+    localStorage.setItem(key, '[{"qid":"Q1"}]');
+    globalThis.i18n = (k) => k;
+    globalThis.confirm = () => true;
+    let left = 'not called';
+    OsmAuth.clearChangesetHistory = () => { left = localStorage.getItem(key); };
+    HistoryManager.init();
+    document.getElementById('btn-history-clear').click();
+    expect(left).toBeNull();
   });
 });

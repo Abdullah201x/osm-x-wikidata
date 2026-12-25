@@ -193,6 +193,46 @@ def test_missing_http_client_is_503(client):
     assert r.status_code == 503
 
 
+# --- Wikidata errors are not "missing"; OSM errors are not silence ---
+
+@pytest.mark.parametrize("status,body", [
+    (200, {"error": {"code": "internal_api_error_DBQueryError"}}),
+    (200, {}),
+    (503, {"error": {"code": "readonly"}}),
+])
+def test_wikidata_outage_is_502_and_not_cached(client, status, body):
+    _install_mock_upstream(client, lambda req: httpx.Response(status, json=body))
+    h = {"X-Real-IP": "198.51.100.114"}
+    assert client.get("/api/v1/verify/Q851", headers=h).status_code == 502
+    assert client.post("/api/v1/edits/preview", json=_preview_body(), headers=h).status_code == 502
+    assert verify_mod._CACHE == {}
+
+
+@pytest.mark.parametrize("body", [
+    {"error": {"code": "no-such-entity", "id": "Q851"}},
+    {"entities": {"Q851": {"id": "Q851", "missing": ""}}},
+])
+def test_nonexistent_item_is_still_missing(client, body):
+    _install_mock_upstream(client, lambda req: httpx.Response(200, json=body))
+    h = {"X-Real-IP": "198.51.100.115"}
+    v = client.get("/api/v1/verify/Q851", headers=h).json()
+    assert (v["exists"], v["status"]) == (False, "missing")
+    assert client.post("/api/v1/edits/preview", json=_preview_body(), headers=h).json()["status"] == "missing_entity"
+
+
+@pytest.mark.parametrize("status,body", [(503, {}), (200, {"elements": []})])
+def test_osm_outage_is_reported_and_not_cached(client, status, body):
+    def handler(request):
+        return httpx.Response(200, json=_wd_entity()) if _is_wikidata(request) else httpx.Response(status, json=body)
+
+    _install_mock_upstream(client, handler)
+    h = {"X-Real-IP": "198.51.100.116"}
+    assert client.get("/api/v1/verify/Q851?osm_type=node&osm_id=1", headers=h).json()["osm"]["error"]
+    assert verify_mod._CACHE == {}
+    warnings = client.post("/api/v1/edits/preview", json=_preview_body(), headers=h).json()["warnings"]
+    assert any("OpenStreetMap API" in w or "empty element list" in w for w in warnings)
+
+
 # --- reverse.py / store.py ---
 
 @pytest.mark.parametrize("query", ["bbox=1,2,3", "bbox=1,2,3,4,5", "bbox=a,b,c,d", "kind=nonsense", "kind=conflict,nonsense"])
@@ -243,6 +283,23 @@ def test_store_reload_rebuilds_search_corpus(tmp_path):
     assert store.query_reverse(search_query="tower")["items"][0]["qid"] == "Q2"
     assert store.query_reverse(search_query="q1")["total"] == 1
     assert store.query_reverse(search_query="nothing")["total"] == 0
+
+
+def test_search_survives_a_reload_in_the_middle_of_a_query(tmp_path):
+    (tmp_path / "summary.json").write_text(json.dumps({"updated_at": ""}), encoding="utf-8")
+    (tmp_path / "reverse_sa.json").write_text(json.dumps({"items": [
+        {"qid": "Q2", "osm_id": 8, "kind": "conflict", "osm": {}, "wikidata": {"name_en": "Tower"}},
+    ]}), encoding="utf-8")
+    store = DatasetStore(str(tmp_path))
+
+    class ReloadsOnRead(dict):
+        def get(self, key, default=None):
+            dataset = super().get(key, default)
+            store.reload()
+            return dataset
+
+    store.reverse_datasets = ReloadsOnRead(store.reverse_datasets)
+    assert store.query_reverse(search_query="tower")["total"] == 1
 
 
 # --- main.py ---

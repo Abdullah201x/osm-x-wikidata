@@ -187,3 +187,18 @@ def test_matcher_15_tuple_layout(test_osm_db):
 
     # The English article title is stored beside the rows, not in them
     assert result["wikipedia_en"] == {"Q555": "Bahrain National Museum (Manama)"}
+
+
+def test_matcher_reads_every_qid_of_a_multi_value_tag(test_osm_db):
+    conn = sqlite3.connect(test_osm_db)
+    conn.executemany("INSERT INTO osm_linked VALUES (?, ?, ?)", [
+        ("way", 3000, "Q600; Q700"),
+        ("way", 3001, "Q100;Q800"),
+    ])
+    conn.commit()
+    conn.close()
+
+    base = {"lat": 26.0, "lon": 50.4, "cat": 6, "p31": "Q32815", "name_ar": "مسجد", "name_en": ""}
+    result = match_country_items("BH", [{"qid": q, **base} for q in ("Q100", "Q600", "Q700")])
+    # Q100 keeps the element that carries it alone
+    assert [(i[4], i[8]) for i in result["items"]] == [(2, "node1000"), (2, "way3000"), (2, "way3000")]

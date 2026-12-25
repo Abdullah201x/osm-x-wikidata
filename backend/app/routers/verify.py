@@ -10,7 +10,7 @@ from typing import Optional, Dict, Any, Tuple
 import httpx
 from fastapi import APIRouter, Request, HTTPException, Query
 from app.limiter import limiter
-from app.routers._common import RE_QID, OSM_TYPES, get_http_client, claim_values, claim_item_ids, unreferenced_osm_claims
+from app.routers._common import RE_QID, OSM_TYPES, get_http_client, wikidata_entity, claim_values, claim_item_ids, unreferenced_osm_claims
 
 logger = logging.getLogger(__name__)
 
@@ -119,20 +119,27 @@ async def verify_qid(
             logger.exception("Wikidata request failed for %s", qid)
             raise HTTPException(status_code=502, detail="Failed to reach Wikidata API.")
         raise_if_rate_limited(wd_resp, "Wikidata")
-        try:
-            wd_data = wd_resp.json()
-        except Exception:
-            logger.exception("Invalid Wikidata response for %s", qid)
-            raise HTTPException(status_code=502, detail="Invalid response from Wikidata API.")
-
-        entities = wd_data.get("entities", {})
-        entity = entities.get(qid)
-        if not entity or "missing" in entity:
+        entity = wikidata_entity(wd_resp, qid)
+        if entity is None:
             res = {
                 "qid": qid,
                 "exists": False,
                 "status": "missing",
                 "detail": f"Entity {qid} does not exist or has been deleted from Wikidata."
+            }
+            cache_put(cache_key, res)
+            return res
+
+        # The claims below would be the target's, so do not present them as this item's.
+        redirect = entity.get("redirects")
+        if redirect:
+            target = redirect.get("to", "")
+            res = {
+                "qid": qid,
+                "exists": True,
+                "status": "redirected",
+                "redirect_to": target,
+                "detail": f"Entity {qid} is a redirect to {target}."
             }
             cache_put(cache_key, res)
             return res
@@ -191,7 +198,6 @@ async def verify_qid(
                     except Exception:
                         logger.exception("Invalid OSM response for %s/%s", type_norm, osm_id)
                         elements = []
-                        osm_summary = {"type": type_norm, "id": osm_id, "error": "Invalid response from OpenStreetMap API."}
                     if elements:
                         el = elements[0]
                         tags = el.get("tags", {})
@@ -204,6 +210,8 @@ async def verify_qid(
                             "current_wikidata": tags.get("wikidata", ""),
                             "matches_requested_qid": (tags.get("wikidata", "").strip() == qid)
                         }
+                    else:
+                        osm_summary = {"type": type_norm, "id": osm_id, "error": "Invalid response from OpenStreetMap API."}
                 elif osm_resp.status_code in (404, 410):
                     osm_summary = {
                         "type": type_norm,
@@ -211,6 +219,9 @@ async def verify_qid(
                         "exists": False,
                         "status": "deleted"
                     }
+                else:
+                    logger.warning("OSM returned HTTP %s for %s/%s", osm_resp.status_code, type_norm, osm_id)
+                    osm_summary = {"type": type_norm, "id": osm_id, "error": "Could not reach OpenStreetMap API."}
 
         result = {
             "qid": qid,

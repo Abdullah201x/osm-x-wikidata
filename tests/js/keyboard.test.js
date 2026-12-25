@@ -16,7 +16,7 @@ const press = (key, target = window, init = {}) => {
 beforeEach(() => {
   document.body.innerHTML = `
     <div id="shortcuts-modal" class="modal-overlay" style="display:none"></div>
-    <div id="other-modal" class="modal-overlay" style="display:flex"></div>
+    <div id="other-modal" class="modal-overlay" style="display:none"><textarea id="modal-text"></textarea></div>
     <button class="basemap-btn active" data-bm="dark"></button>
     <button class="basemap-btn" data-bm="light"></button>
     <button class="basemap-btn" data-bm="streets"></button>
@@ -35,9 +35,33 @@ describe('global shortcuts', () => {
     expect(document.getElementById('shortcuts-modal').style.display).toBe('none');
   });
 
-  it('Escape closes every open modal', () => {
+  it('Escape closes every open modal, also while typing in it', () => {
+    const modal = document.getElementById('other-modal');
+    modal.style.display = 'flex';
     press('Escape');
-    expect(document.getElementById('other-modal').style.display).toBe('none');
+    expect(modal.style.display).toBe('none');
+    modal.style.display = 'flex';
+    document.getElementById('modal-text').focus();
+    press('Escape');
+    expect(modal.style.display).toBe('none');
+  });
+
+  it('nothing reacts behind an open dialog', () => {
+    document.getElementById('other-modal').style.display = 'flex';
+    press('b');
+    press(']');
+    press('?');
+    expect(globalThis.BatchManager.openModal).not.toHaveBeenCalled();
+    expect(globalThis.MapController.switchBasemap).not.toHaveBeenCalled();
+    expect(document.getElementById('shortcuts-modal').style.display).toBe('none');
+  });
+
+  it('leaves Ctrl and Cmd combinations to the browser, but not AltGr', () => {
+    expect(press('b', window, { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(press('b', window, { metaKey: true }).defaultPrevented).toBe(false);
+    expect(globalThis.BatchManager.openModal).not.toHaveBeenCalled();
+    press(']', window, { ctrlKey: true, altKey: true, modifierAltGraph: true });
+    expect(globalThis.MapController.switchBasemap).toHaveBeenCalledOnce();
   });
 
   it('b opens the batch modal and h the history modal', () => {

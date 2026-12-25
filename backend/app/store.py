@@ -60,8 +60,6 @@ class DatasetStore:
 
             new_corpus = {id(it): _search_corpus(it) for ds in new_reverse.values() for it in ds.get("items", [])}
 
-            # Swap all three together so a concurrent request never sees a corpus
-            # that does not belong to the datasets it is filtering.
             self.summary = new_summary
             self.reverse_datasets = new_reverse
             self._corpus = new_corpus
@@ -131,8 +129,12 @@ class DatasetStore:
                 continue
 
             # 4. Text search (matches QID, OSM ID, Arabic/English name)
-            if q_clean and q_clean not in corpus.get(id(it), ""):
-                continue
+            if q_clean:
+                text = corpus.get(id(it))
+                if text is None:  # a reload swapped the corpus after we picked the dataset
+                    text = _search_corpus(it)
+                if q_clean not in text:
+                    continue
 
             # 5. Bounding box filter [minLon, minLat, maxLon, maxLat]
             if bbox and len(bbox) == 4:

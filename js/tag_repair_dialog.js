@@ -108,6 +108,7 @@ const TagRepairDialog = (() => {
     confirmLabel.textContent = publishLabel;
     confirmBtn.disabled = blocked;
     comment.disabled = blocked;
+    cancelBtn.disabled = false;
 
     return new Promise((resolve) => {
       let done = false;

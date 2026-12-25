@@ -9,6 +9,8 @@ const OsmAuth = {
   CLIENT_ID: localStorage.getItem("osm_oauth_client_id") || DEFAULT_CLIENT_ID,
   // OSM rejects tag values longer than 255 characters
   MAX_TAG_LENGTH: 255,
+  // Hard cap per changeset promised in docs/OSM_IMPORT_GUIDELINES.md
+  MAX_BATCH_ITEMS: 100,
   ENVIRONMENT: localStorage.getItem("osm_oauth_environment") || "production",
   get NOTE_SIGNATURE() {
     const origin = (typeof window !== "undefined" && window.location.origin) ? window.location.origin : "https://wikidata.saudiosm.org";
@@ -342,7 +344,9 @@ const OsmAuth = {
       }
     }
 
-    const csvContent = "\uFEFF" + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    // Names and comments are free text; a leading quote stops spreadsheets running them as formulas.
+    const cell = (c) => `"${String(c).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+    const csvContent = "\uFEFF" + rows.map(r => r.map(cell).join(",")).join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -363,6 +367,14 @@ const OsmAuth = {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  },
+
+  /** Error for an element that already links to another item: never overwrite it silently. */
+  _wikidataConflict(ref, existingQid, newQid) {
+    const err = new Error(i18n("wikidataTagConflict", { ref: `${ref.type}/${ref.id}`, existing: existingQid, qid: newQid }));
+    err.code = "WIKIDATA_CONFLICT";
+    err.existingQid = existingQid;
+    return err;
   },
 
   /**
@@ -413,7 +425,12 @@ const OsmAuth = {
       };
     }
 
-    // Add or update wikidata tag
+    const existingQid = (existingWdTag?.getAttribute("v") || "").trim();
+    if (existingQid && existingQid !== cleanQid) {
+      throw this._wikidataConflict(ref, existingQid, cleanQid);
+    }
+
+    // Add the wikidata tag (or fill in an empty one)
     if (existingWdTag) {
       existingWdTag.setAttribute("v", cleanQid);
     } else {
@@ -623,7 +640,12 @@ ${serializer.serializeToString(elemNode)}
       }
     }
     const oldVal = existingFromTag ? existingFromTag.getAttribute("v") : null;
-    const normQid = (raw) => (raw ? (String(raw).startsWith("Q") ? String(raw) : `Q${raw}`) : "");
+    const normQid = (raw) => {
+      const qid = raw ? (String(raw).startsWith("Q") ? String(raw) : `Q${raw}`) : "";
+      // An empty or malformed value would be published as a broken tag.
+      if (!/^Q[1-9]\d*$/.test(qid)) throw new Error(i18n("tagRepairInvalidQid", { value: qid }));
+      return qid;
+    };
 
     let comment = "";
     if (repairType === "replace") {
@@ -875,6 +897,9 @@ ${serializer.serializeToString(elemNode)}
     if (!itemsList || itemsList.length === 0) {
       throw new Error("No items provided for batch linking.");
     }
+    if (itemsList.length > this.MAX_BATCH_ITEMS) {
+      throw new Error(i18n("changesetTooLarge", { n: itemsList.length, max: this.MAX_BATCH_ITEMS }));
+    }
 
     const urls = this.getUrls();
 
@@ -905,7 +930,7 @@ ${serializer.serializeToString(elemNode)}
 </osm>`;
 
     if (onProgress) {
-      onProgress({ current: 0, total: itemsList.length, status: "opening_changeset", message: "Opening OSM Changeset..." });
+      onProgress({ current: 0, total: itemsList.length, status: "opening_changeset", message: i18n("progressOpeningChangeset") });
     }
 
     const csRes = await fetch(`${urls.apiBase}/api/0.6/changeset/create`, {
@@ -946,7 +971,7 @@ ${serializer.serializeToString(elemNode)}
             total: itemsList.length,
             item: item,
             status: "updating_item",
-            message: `Updating ${i + 1}/${itemsList.length}: ${displayName} (${item.osmRef})...`
+            message: i18n("progressUpdatingItem", { current: i + 1, total: itemsList.length, name: displayName, ref: item.osmRef })
           });
         }
 
@@ -987,6 +1012,11 @@ ${serializer.serializeToString(elemNode)}
               name: displayName
             });
             continue;
+          }
+
+          const existingQid = (existingWdTag?.getAttribute("v") || "").trim();
+          if (existingQid && existingQid !== cleanQid) {
+            throw this._wikidataConflict(ref, existingQid, cleanQid);
           }
 
           if (existingWdTag) {
@@ -1057,7 +1087,9 @@ ${serializer.serializeToString(elemNode)}
             osmRef: item.osmRef,
             qid: cleanQid,
             name: displayName,
-            error: itemErr.message
+            error: itemErr.message,
+            code: itemErr.code || null,
+            existingQid: itemErr.existingQid || null
           });
         }
       }
@@ -1068,7 +1100,7 @@ ${serializer.serializeToString(elemNode)}
           current: itemsList.length,
           total: itemsList.length,
           status: "closing_changeset",
-          message: "Closing OSM Changeset..."
+          message: i18n("progressClosingChangeset")
         });
       }
 

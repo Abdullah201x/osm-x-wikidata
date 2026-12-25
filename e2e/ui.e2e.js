@@ -171,6 +171,51 @@ test.describe('interactions', () => {
     await expect(page.locator('#shortcuts-modal')).toBeHidden();
   });
 
+  // Regression: every overlay has the same z-index, so B opened the batch queue behind the
+  // history and moved the focus into the hidden dialog.
+  test('a shortcut does not open a second dialog behind the open one', async ({ page, baseURL }) => {
+    await guardPage(page, baseURL);
+    await openApp(page, { lang: 'en' });
+    await page.keyboard.press('h');
+    await expect(page.locator('#btn-close-history-modal')).toBeFocused();
+
+    await page.keyboard.press('b');
+    await expect(page.locator('#batch-modal')).toBeHidden();
+    await expect(page.locator('#history-page-modal')).toBeVisible();
+    await expect(page.locator('#btn-close-history-modal')).toBeFocused();
+  });
+
+  test('Escape closes a dialog while a text field has the focus', async ({ page, baseURL }) => {
+    await guardPage(page, baseURL);
+    await openApp(page, { lang: 'en' });
+
+    await page.keyboard.press('h');
+    await page.locator('#history-search-input').focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#history-page-modal')).toBeHidden();
+
+    // The note dialog opens with the focus in its text field.
+    await page.locator('#btn-review-next').click();
+    await page.locator('#btn-add-note').click();
+    await expect(page.locator('#note-text-input')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#note-modal')).toBeHidden();
+  });
+
+  // Regression: the progress table widened the whole dialog and cut off its text. The page
+  // itself does not overflow, so measure the open card.
+  for (const { lang } of LANGS) {
+    test(`the About dialog fits a 360px screen, ${lang}`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 360, height: 740 });
+      await guardPage(page, baseURL);
+      await openApp(page, { lang });
+      await page.locator('#btn-about-modal').click();
+      await expect(page.locator('#about-progress .progress-table')).toBeVisible();
+      const overflow = await page.locator('.about-modal-card').evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+    });
+  }
+
   test('every GCC country dataset loads', async ({ page, baseURL }) => {
     const guard = await guardPage(page, baseURL);
     await openApp(page, { lang: 'en' });
