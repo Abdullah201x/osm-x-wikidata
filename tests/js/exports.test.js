@@ -183,6 +183,13 @@ describe('Overpass query and search links', () => {
     expect(MappingTools.getGoogleSearchUrl('x y')).toContain('q=x%20y');
   });
 
+  it('opens Content Translation from English into Arabic', () => {
+    const url = new URL(MappingTools.getArabicTranslationUrl('Fort & Sons', 'قلعة'));
+    expect(url.origin + url.pathname).toBe('https://ar.wikipedia.org/wiki/Special:ContentTranslation');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ from: 'en', to: 'ar', page: 'Fort & Sons', targettitle: 'قلعة' });
+    expect(MappingTools.getArabicTranslationUrl('X', '')).not.toContain('targettitle');
+  });
+
   it('builds the iD editor deep link', () => {
     expect(MappingTools.getIdEditorUrl(24.5, 46.5)).toBe('https://www.openstreetmap.org/edit?editor=id#map=19/24.5/46.5');
   });

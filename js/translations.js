@@ -113,6 +113,12 @@ const TRANSLATIONS = {
 
     // Quality Filter Chips
     chipHasWiki: "مقال ويكيبيديا",
+    chipMissingAr: "بلا مقال عربي",
+    arWorklistTitle: "مقالات عربية ناقصة",
+    arWorklistNote: "أماكن لها مقال إنجليزي دون مقال عربي مرتبط، ضمن عوامل التصفية الحالية. تأكد من عدم وجود المقال قبل كتابته.",
+    arWorklistMore: "تظهر أول {shown} من {n}. استخدم البحث أو التصفية لرؤية البقية.",
+    arWorklistEmpty: "لا توجد أماكن مطابقة.",
+    btnTranslateAr: "ترجمة المقال إلى العربية",
     chipHasPhoto: "صورة كومنز",
     chipHideDemolished: "إخفاء المهدم/السابق",
     chipHideMosques: "إخفاء المساجد",
@@ -535,6 +541,12 @@ const TRANSLATIONS = {
 
     // Quality Filter Chips
     chipHasWiki: "Has Wikipedia",
+    chipMissingAr: "No Arabic article",
+    arWorklistTitle: "Arabic articles needed",
+    arWorklistNote: "Places with an English article but no linked Arabic one, within the current filters. Check that the article does not already exist before writing it.",
+    arWorklistMore: "Showing the first {shown} of {n}. Search or filter to see the rest.",
+    arWorklistEmpty: "No matching places.",
+    btnTranslateAr: "Translate into Arabic",
     chipHasPhoto: "Has Photo",
     chipHideDemolished: "Hide Demolished",
     chipHideMosques: "Hide Mosques",

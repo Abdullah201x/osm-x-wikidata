@@ -24,6 +24,7 @@ const run = (state = {}) => {
     activeCategoryFilters: ALL_CATS,
     searchQuery: '',
     filterHasWiki: false,
+    filterMissingAr: false,
     filterHasPhoto: false,
     filterHideDemolished: false,
     filterHideMosques: false,
@@ -71,6 +72,56 @@ describe('applyFilters', () => {
     expect(run({ filterHasWiki: true, loadedDataset: { items: [englishOnly, DATA[4]] } })).toEqual([3]);
     expect(run({ filterHasPhoto: true })).toEqual([2, 4]);
     expect(run({ filterHasWiki: true, filterHasPhoto: true })).toEqual([4]);
+  });
+
+  describe('Arabic articles needed', () => {
+    const place = (qid, wikiAr, enTitle, nameAr = '') => [qid, 24, 46, 5, 2, nameAr, 'x', '', 'n1', '', '', wikiAr, '', '', '', enTitle];
+    const items = [
+      place(1, '', 'Zubarah', 'الزبارة'),
+      place(2, 'https://ar.wikipedia.org/wiki/x', 'Both'),
+      place(3, '', undefined),
+      place(4, '', '<b>Al Ain</b>'),
+    ];
+    const mount = (open) => {
+      document.body.innerHTML = `<details id="ar-worklist" ${open ? 'open' : ''}><span id="ar-worklist-count"></span>
+        <ul id="ar-worklist-items"></ul><p id="ar-worklist-more"></p></details>`;
+    };
+    const count = () => document.getElementById('ar-worklist-count').textContent;
+    const rows = () => [...document.querySelectorAll('#ar-worklist-items button')].map((b) => b.textContent);
+
+    it('the chip keeps places with an English article and no Arabic one', () => {
+      expect(run({ filterMissingAr: true, loadedDataset: { items } })).toEqual([1, 4]);
+    });
+
+    it('lists them by title, as text, within the current filters', () => {
+      mount(true);
+      run({ loadedDataset: { items } });
+      expect(count()).toBe('2');
+      expect(rows().sort()).toEqual(['<b>Al Ain</b>', 'Zubarahالزبارة']);
+      expect(document.querySelector('#ar-worklist-items b')).toBeNull();
+      expect(document.getElementById('ar-worklist-more').hidden).toBe(true);
+      run({ loadedDataset: { items }, searchQuery: 'Q4' });
+      expect(rows()).toEqual(['<b>Al Ain</b>']);
+    });
+
+    it('counts without building rows while closed, and caps a long list', () => {
+      const many = Array.from({ length: 250 }, (_, i) => place(i + 1, '', `Place ${i}`));
+      mount(false);
+      run({ loadedDataset: { items: many } });
+      expect(count()).toBe('250');
+      expect(rows()).toEqual([]);
+      mount(true);
+      run({ loadedDataset: { items: many } });
+      expect(rows()).toHaveLength(200);
+      expect(document.getElementById('ar-worklist-more').hidden).toBe(false);
+    });
+
+    it('says so when nothing matches', () => {
+      mount(true);
+      run({ loadedDataset: { items: [items[1]] } });
+      expect(count()).toBe('0');
+      expect(document.getElementById('ar-worklist-more').hidden).toBe(false);
+    });
   });
 
   it('hide-mosques drops category 6 and the mosque P31', () => {

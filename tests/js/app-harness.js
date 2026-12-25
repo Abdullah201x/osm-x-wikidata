@@ -39,6 +39,7 @@ export function loadApp() {
         if ('activeCategoryFilters' in s) activeCategoryFilters = s.activeCategoryFilters;
         if ('searchQuery' in s) searchQuery = s.searchQuery;
         if ('filterHasWiki' in s) filterHasWiki = s.filterHasWiki;
+        if ('filterMissingAr' in s) filterMissingAr = s.filterMissingAr;
         if ('filterHasPhoto' in s) filterHasPhoto = s.filterHasPhoto;
         if ('filterHideDemolished' in s) filterHideDemolished = s.filterHideDemolished;
         if ('filterHideMosques' in s) filterHideMosques = s.filterHideMosques;

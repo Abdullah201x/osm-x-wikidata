@@ -211,6 +211,12 @@ html[lang='ar'] .brand-sign p[lang='ar'], html[lang='en'] .brand-sign p[lang='en
 .refine-panel .section-title-row, .refine-panel h3 { margin-bottom: 6px; }
 .refine-count { padding: 0 8px; border-radius: 4px; background: var(--ink); color: #fff; font-size: 13px; }
 .category-grid { display: grid; gap: 2px; }
+.ar-worklist-items { max-height: 300px; margin: 6px 0; padding: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; list-style: none; }
+.ar-worklist-items:empty { display: none; }
+.ar-worklist-items li + li { border-top: 1px solid var(--line); }
+.ar-worklist-items button { display: block; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; background: none; font-size: 15px; text-align: start; overflow-wrap: anywhere; }
+.ar-worklist-items button:hover { background: var(--land); }
+.ar-worklist-items small { display: block; color: var(--muted); }
 .cat-item { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 15px; cursor: pointer; }
 .btn-export-qs-batch { width: 100%; }
 .export-btn-grid { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
