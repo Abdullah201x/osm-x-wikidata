@@ -180,6 +180,10 @@ def main():
                 reverse_res = run_reverse_analysis(c_code, force_refresh_wikidata=args.refresh_wikidata)
             reverse_counts = reverse_res["counts"]
 
+        else:
+            # Not measured this run: keep the last counts, or progress.json would record them as zero
+            reverse_counts = summary["countries"].get(c_code, {}).get("reverse_counts")
+
         # Update summary for this country
         summary["countries"][c_code] = {
             "name_en": c_info["name_en"],

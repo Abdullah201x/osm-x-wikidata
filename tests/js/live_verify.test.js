@@ -3,6 +3,7 @@ import { loadScript, jsonResponse } from './load-script.js';
 
 let LiveVerifier;
 beforeAll(() => {
+  loadScript('translations.js', ['i18n']);
   loadScript('arabic_utils.js', ['ArabicUtils']);
   LiveVerifier = loadScript('live_verify.js', ['LiveVerifier']).LiveVerifier;
 });
@@ -11,6 +12,7 @@ beforeAll(() => {
 const item = [851, 24.7, 46.7, 6, 0, 'مسجد النور', 'Al Noor Mosque'];
 
 beforeEach(() => {
+  window.currentLang = 'en';
   localStorage.clear();
   LiveVerifier._cache = null;
 });
@@ -83,10 +85,24 @@ describe('verifyItemLive', () => {
     expect(hosts).toEqual(['overpass-api.de', 'overpass.kumi.systems', 'lz4.overpass-api.de']);
   });
 
-  it('throws when every mirror fails', async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new Error('network'));
+  it('treats an Overpass runtime-error remark as a failed mirror, not as "missing"', async () => {
+    const timedOut = () => jsonResponse({ elements: [], remark: 'runtime error: Query timed out in "query" at line 3 after 11 seconds.' });
+    const fetchMock = vi.fn(async () => timedOut());
     vi.stubGlobal('fetch', fetchMock);
     await expect(LiveVerifier.verifyItemLive(item)).rejects.toThrow(/did not respond/);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    fetchMock.mockImplementationOnce(async () => timedOut()).mockImplementationOnce(async () => overpass([
+      { type: 'node', id: 9, lat: 24.7, lon: 46.7, tags: { wikidata: 'Q851' } },
+    ]));
+    expect((await LiveVerifier.verifyItemLive(item)).status).toBe('linked');
+  });
+
+  it('throws when every mirror fails', async () => {
+    window.currentLang = 'ar';
+    const fetchMock = vi.fn().mockRejectedValue(new Error('network'));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(LiveVerifier.verifyItemLive(item)).rejects.toThrow(/لم يستجب/);
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

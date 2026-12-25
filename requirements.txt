@@ -6,6 +6,7 @@ scikit-learn>=1.10.0
 joblib>=1.6.0
 numpy>=2.5.5
 pytest>=9.2.0
+PyYAML>=6.0
 brotli>=1.2.1
 respx>=0.23.1
 responses>=0.26.3

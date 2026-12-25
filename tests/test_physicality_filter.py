@@ -104,3 +104,28 @@ def test_regex_matching():
     assert RE_NON_PHYSICAL_AR.search("معركة اليرموك") is not None
     assert RE_NON_PHYSICAL_AR.search("تفشي مرض الكوليرا") is not None
     assert RE_NON_PHYSICAL_AR.search("مستشفى الملك فيصل التخصصي") is None
+
+
+def test_place_described_by_an_event_is_kept():
+    places = [
+        {"name_en": "Badr", "p31": "Q3957", "desc_en": "town in Saudi Arabia, site of the Battle of Badr"},
+        {"name_ar": "بدر", "p31": "Q515", "desc_ar": "مدينة وقعت فيها معركة بدر"},
+        {"name_ar": "مقبرة شهداء أحد", "p31": "Q39614", "desc_ar": "مقبرة شهداء معركة أحد"},
+    ]
+    for item in places:
+        assert is_physical_mappable(item) == (True, "Valid"), item
+    # An event in the name, or a class that was only guessed from the name, is still dropped
+    assert not is_physical_mappable({"name_en": "Battle of Badr", "p31": "Q3957"})[0]
+    assert not is_physical_mappable(
+        {"name_en": "Qudaih mosque bombing", "p31": "Q32815", "desc_en": "terrorist attack in Saudi Arabia"})[0]
+
+
+def test_slaughterhouse_is_not_a_massacre():
+    assert is_physical_mappable({"name_ar": "مجزرة الدمام المركزية"})[0]
+    assert is_physical_mappable({"name_ar": "مجزرة الدمام", "name_en": "Dammam Slaughterhouse"})[0]
+    assert not is_physical_mappable({"name_ar": "مجزرة الدمام"})[0]
+
+
+def test_wikimedia_internal_pages_are_not_mappable():
+    for p31 in ("Q4167410", "Q13406463", "Q4167836"):
+        assert not is_physical_mappable({"name_en": "Al Noor", "p31": p31})[0]

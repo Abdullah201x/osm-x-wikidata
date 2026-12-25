@@ -337,11 +337,14 @@ class GCCPbfHandler(osmium.SimpleHandler):
         self.conn.close()
 
 def _clear_cache_tables() -> None:
-    """Empty the three extraction tables before a (re)scan."""
+    """Empty the three extraction tables before a (re)scan (Rust or pyosmium).
+
+    Also forgets the PBF mtime, so a scan that is interrupted is not taken for a current cache."""
     conn = sqlite3.connect(OSM_CACHE_DB)
     try:
         for table in ("osm_linked", "osm_candidates", "osm_relation_members"):
             conn.execute(f"DELETE FROM {table}")
+        conn.execute("DELETE FROM meta WHERE key = 'pbf_mtime'")
         conn.commit()
     finally:
         conn.close()

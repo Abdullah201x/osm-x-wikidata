@@ -2,11 +2,14 @@
 Helpers shared by the live-lookup routers (verify, preview).
 """
 
+import logging
 import re
-from typing import Any, List
+from typing import Any, List, Optional
 
 import httpx
 from fastapi import HTTPException, Request
+
+logger = logging.getLogger(__name__)
 
 RE_QID = re.compile(r"^Q[1-9][0-9]*$")
 
@@ -32,6 +35,26 @@ def get_http_client(request: Request) -> httpx.AsyncClient:
     if client is None:
         raise HTTPException(status_code=503, detail="Upstream HTTP client not initialized.")
     return client
+
+
+def wikidata_entity(resp: httpx.Response, qid: str) -> Optional[dict]:
+    """
+    The entity from a wbgetentities response, or None when Wikidata says it does not exist.
+    Anything else (HTTP error, API `error` object, unusable body) is a 502, never "missing":
+    the API reports outages and lag with HTTP 200 and no `entities`.
+    """
+    if resp.status_code != 200:
+        logger.warning("Wikidata returned HTTP %s for %s", resp.status_code, qid)
+        raise HTTPException(status_code=502, detail="Wikidata returned an unexpected response.")
+    try:
+        data = resp.json()
+        if data.get("error", {}).get("code") == "no-such-entity":
+            return None
+        entity = data["entities"][qid]
+        return None if "missing" in entity else entity
+    except Exception:
+        logger.exception("Invalid Wikidata response for %s", qid)
+        raise HTTPException(status_code=502, detail="Invalid response from Wikidata API.")
 
 
 def claim_values(claims: dict, prop: str) -> List[str]:

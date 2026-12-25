@@ -171,6 +171,11 @@ def strip_serial_suffix(text: str) -> str:
         return ""
     return RE_SERIAL_SUFFIX.sub("", text).strip()
 
+def _serial_numbers(*names: str) -> set:
+    """Trailing serial numbers of a feature's names; int() reads Arabic and Latin digits alike."""
+    found = (RE_SERIAL_SUFFIX.search(n) for n in names if n)
+    return {int(m.group()) for m in found if m}
+
 _AR_TO_LATIN = {
     'ا': 'a', 'أ': 'a', 'إ': 'i', 'آ': 'aa', 'ٱ': 'a',
     'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'h',
@@ -260,4 +265,10 @@ def match_names_composite(
                 elif len(sk1) >= 3 and len(sk2) >= 3 and (sk1 in sk2 or sk2 in sk1):
                     scores.append(0.72)
 
-    return max(scores) if scores else 0.0
+    best = max(scores) if scores else 0.0
+    # 'School 12' and 'School 13' are two places; a number on one side only is just a serial suffix.
+    n1 = _serial_numbers(name1_ar, name1_en)
+    n2 = _serial_numbers(name2_ar, name2_en)
+    if n1 and n2 and not n1 & n2:
+        return min(best, 0.5)
+    return best

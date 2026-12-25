@@ -26,4 +26,7 @@ def get_real_client_ip(request: Request) -> str:
     return "127.0.0.1"
 
 
+# The default limit is not enforced on routes added with include_router (FastAPI wraps
+# them where slowapi cannot see them), so every route needs its own @limiter.limit or
+# @limiter.exempt.
 limiter = Limiter(key_func=get_real_client_ip, default_limits=["120/minute"])

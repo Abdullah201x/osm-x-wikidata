@@ -49,7 +49,7 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 
 * **JOSM Remote Control (`localhost:8111`)**:
   * **Load & Zoom (`J`)**: Jump directly to the bounding box in JOSM.
-  * **Push Tags**: 1-click push of `wikidata=Q...` to selected OSM elements.
+  * **Push Tags**: 1-click load of the OSM element in JOSM with `wikidata=Q...` offered for adding.
   * **Add Node**: Instant node creation in JOSM with pre-filled tags.
 * **OSM iD Editor (`I`)**: Deep-links directly to the exact zoom and location in iD editor.
 * **QuickStatements v2 Export**: 1-click copy of QuickStatements lines or batch export of high-confidence back-links.

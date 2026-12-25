@@ -94,17 +94,19 @@ const LiveVerifier = {
         const ep = this.OVERPASS_ENDPOINTS[endpointIndex];
         const res = await fetch(`${ep}?data=${encodeURIComponent(query)}`);
         if (res.ok) {
-          data = await res.json();
-        } else {
-          endpointIndex++;
+          const body = await res.json();
+          // Overpass reports timeouts as HTTP 200 with a remark and partial or empty elements;
+          // reading that as "not mapped" invites duplicates.
+          if (Array.isArray(body?.elements) && !/runtime error/i.test(body.remark || "")) data = body;
         }
+        if (!data) endpointIndex++;
       } catch (e) {
         endpointIndex++;
       }
     }
 
     if (!data || !data.elements) {
-      throw new Error("Live OSM server did not respond or timed out.");
+      throw new Error(i18n("liveServerTimeout"));
     }
 
     const elements = data.elements;

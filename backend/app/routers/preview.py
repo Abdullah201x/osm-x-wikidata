@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Request, HTTPException
 
 from app.limiter import limiter
-from app.routers._common import RE_QID, normalize_osm_type, get_http_client, claim_values, claim_item_ids, unreferenced_osm_claims
+from app.routers._common import RE_QID, normalize_osm_type, get_http_client, wikidata_entity, claim_values, claim_item_ids, unreferenced_osm_claims
 from app.routers.verify import raise_if_rate_limited
 
 logger = logging.getLogger(__name__)
@@ -63,18 +63,8 @@ async def preview_edit(request: Request, payload: EditPreviewRequest):
         logger.exception("Wikidata request failed for %s", qid)
         raise HTTPException(status_code=502, detail="Failed to fetch Wikidata entity.")
     raise_if_rate_limited(wd_resp, "Wikidata")
-    if wd_resp.status_code != 200:
-        logger.warning("Wikidata returned HTTP %s for %s", wd_resp.status_code, qid)
-        raise HTTPException(status_code=502, detail="Wikidata returned an unexpected response.")
-    try:
-        wd_data = wd_resp.json()
-    except Exception:
-        logger.exception("Invalid Wikidata response for %s", qid)
-        raise HTTPException(status_code=502, detail="Invalid response from Wikidata API.")
-
-    entities = wd_data.get("entities", {})
-    entity = entities.get(qid)
-    if not entity or "missing" in entity:
+    entity = wikidata_entity(wd_resp, qid)
+    if entity is None:
         return {
             "valid": False,
             "status": "missing_entity",
@@ -173,6 +163,9 @@ async def preview_edit(request: Request, payload: EditPreviewRequest):
                 "status": "deleted_in_osm",
                 "warnings": [f"OSM element {api_type}/{payload.osm_id} has been deleted from OpenStreetMap."]
             }
+        else:
+            logger.warning("OSM returned HTTP %s for %s/%s", osm_resp.status_code, api_type, payload.osm_id)
+            warnings.append("Could not reach OpenStreetMap API.")
     except HTTPException:
         raise
     except Exception:

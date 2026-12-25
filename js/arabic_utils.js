@@ -23,7 +23,16 @@ const ArabicUtils = {
          .replace(/ة/g, "ه")
          .replace(/ى/g, "ي")
          .replace(/ؤ/g, "و")
-         .replace(/ئ/g, "ي");
+         .replace(/ئ/g, "ي")
+         .replace(/ی/g, "ي")
+         .replace(/ک/g, "ك");
+
+    // Arabic and Persian digits to ASCII, Arabic punctuation to spaces
+    s = s.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) & 15))
+         .replace(/[\u060C\u061B\u061F\u066A-\u066D\u06D4]/g, " ");
+
+    // "عبد الله" and "عبدالله" are the same name
+    s = s.replace(/(^|\s)عبد\s+(?=\S)/g, "$1عبد");
 
     const words = s.split(/\s+/);
     const result = [];
@@ -102,7 +111,8 @@ const ArabicUtils = {
 
     const normItem = this.normalize(nameAr, true);
     const normQ = this.normalize(rawQuery, true);
-    if (normItem.includes(normQ)) {
+    // A punctuation-only query normalizes to "", which every name includes
+    if (normQ && normItem.includes(normQ)) {
       return true;
     }
 

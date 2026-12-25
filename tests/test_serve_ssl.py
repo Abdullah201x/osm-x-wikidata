@@ -1,7 +1,7 @@
 """The local/e2e server must enforce exactly the CSP that Caddy ships in production."""
 import http.client
 import threading
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -66,3 +66,47 @@ def test_api_without_a_backend_is_a_clear_503(server):
     resp, body = _get(server, "/api/v1/reverse?cc=sa")
     assert resp.status == 503
     assert b"No API backend configured" in body
+
+
+@pytest.mark.parametrize("path", ["/key.pem", "/KEY.PEM", "/key%2Epem", "/key.pem.", "/key.pem::$DATA", "/tls.key", "/.env", "/.git/config"])
+def test_private_files_are_not_served(server, monkeypatch, tmp_path, path):
+    for name in ("key.pem", "tls.key", ".env"):
+        (tmp_path / name).write_text("SECRET", encoding="utf-8")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "config").write_text("SECRET", encoding="utf-8")
+    monkeypatch.setattr(serve_ssl, "ROOT", tmp_path.resolve())
+    resp, body = _get(server, path)
+    assert resp.status == 404
+    assert b"SECRET" not in body
+
+
+def test_other_origins_cannot_read_responses(server):
+    resp, _ = _get(server, "/index.html")
+    assert resp.getheader("Access-Control-Allow-Origin") is None
+
+
+def test_api_proxy_forwards_the_authorization_header(server, monkeypatch):
+    seen = []
+
+    class Upstream(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.headers.get("Authorization"))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    monkeypatch.setattr(serve_ssl.Handler, "api_url", f"http://127.0.0.1:{upstream.server_address[1]}")
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", server, timeout=10)
+        conn.request("GET", "/api/v1/me", headers={"Authorization": "Bearer dummy"})
+        assert conn.getresponse().status == 200
+        conn.close()
+    finally:
+        upstream.shutdown()
+        upstream.server_close()
+    assert seen == ["Bearer dummy"]

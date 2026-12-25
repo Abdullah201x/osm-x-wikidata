@@ -247,11 +247,12 @@ const WikidataAuth = {
     if (this._refreshPromise) return this._refreshPromise;
 
     this._refreshPromise = (async () => {
+      const sentRefreshToken = this.getRefreshToken();
       try {
         const body = new URLSearchParams({
           grant_type: "refresh_token",
           client_id: this.CLIENT_ID,
-          refresh_token: this.getRefreshToken()
+          refresh_token: sentRefreshToken
         });
         const res = await fetch(this.getEndpoints().tokenUrl, {
           method: "POST",
@@ -260,10 +261,14 @@ const WikidataAuth = {
         });
 
         if (!res.ok) {
-          // A 4xx means the grant itself is dead; a 5xx may be transient, so
+          // A 4xx means the grant itself is dead; a 429 or 5xx may be transient, so
           // keep the session and let the caller report the failure.
-          if (res.status >= 400 && res.status < 500) this.logout();
           console.warn(`Wikidata token refresh failed: HTTP ${res.status}`);
+          if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+            // Another tab may have redeemed this token already: use its session, don't wipe it.
+            if (this.getRefreshToken() !== sentRefreshToken) return this.getAccessToken();
+            this.logout();
+          }
           return null;
         }
 

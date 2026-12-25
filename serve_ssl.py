@@ -46,8 +46,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             pass
 
     def end_headers(self):
-        # Enable CORS and caching headers for local testing
-        self.send_header('Access-Control-Allow-Origin', '*')
         if self.csp:
             self.send_header('Content-Security-Policy', self.csp)
         super().end_headers()
@@ -77,6 +75,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         req = urllib.request.Request(self.api_url.rstrip('/') + self.path, data=data, method=self.command)
         if self.headers.get('Content-Type'):
             req.add_header('Content-Type', self.headers['Content-Type'])
+        if self.headers.get('Authorization'):
+            req.add_unredirected_header('Authorization', self.headers['Authorization'])
         try:
             resp = urllib.request.urlopen(req, timeout=30)
         except urllib.error.HTTPError as e:
@@ -92,6 +92,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def send_head(self):
+        # The repo root also holds the TLS key and dotfiles. Resolve first: Windows opens
+        # "key.pem." and "KEY.PEM" as key.pem.
+        target = Path(self.translate_path(self.path)).resolve()
+        private = target.suffix.lower() in {".pem", ".key"} or ":" in target.name
+        if private or not target.is_relative_to(ROOT) or any(p.startswith(".") for p in target.relative_to(ROOT).parts):
+            self.send_error(404)
+            return None
+        return super().send_head()
 
     def do_GET(self):
         path = self._path_only()

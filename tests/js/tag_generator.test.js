@@ -151,3 +151,35 @@ describe('TagGenerator.wikipediaTag', () => {
     }
   });
 });
+
+describe('TagGenerator name heuristics match whole English words', () => {
+  it.each([
+    ['Comfort Inn Riyadh', 'historic'],
+    ['Paramount Tower', 'natural'],
+    ['Wellness Resort', 'man_made'],
+    ['Small Garden', 'shop'],
+  ])('"%s" gets no %s tag', (name, key) => {
+    expect(TagGenerator.generateTags(tuple({ 6: name }))[key]).toBeUndefined();
+  });
+
+  it('recognises a hotel named after a fort, wadi or mountain', () => {
+    for (const name of ['Fort Hotel', 'Wadi Hotel', 'Paramount Hotel Dubai']) {
+      const tags = TagGenerator.generateTags(tuple({ 6: name }));
+      expect(tags.tourism).toBe('hotel');
+      expect(tags.historic ?? tags.natural ?? tags.waterway).toBeUndefined();
+    }
+  });
+});
+
+describe('TagGenerator dissolved features', () => {
+  it.each([
+    ['Q27686', 'tourism', 'disused:tourism', 'hotel'],
+    ['Q483110', 'leisure', 'disused:leisure', 'stadium'],
+    ['Q532', 'place', 'abandoned:place', 'village'],
+  ])('%s loses its active %s tag', (p31, active, lifecycle, value) => {
+    const tags = TagGenerator.generateTags(tuple({ 6: 'X', 7: p31, 13: '2015' }));
+    expect(tags[active]).toBeUndefined();
+    expect(tags[lifecycle]).toBe(value);
+    expect(tags.end_date).toBe('2015');
+  });
+});

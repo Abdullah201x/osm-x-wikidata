@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed (2026-12-25)
+- OSM edits check current tags before linking or repairing a place. Conflicting links and ambiguous duplicates require review.
+- Wikidata edits check existing statements and use the current revision to guard against concurrent changes.
+- Reverse QA recognizes redirects and isolates missing IDs. Failed lookups no longer count as evidence that an item was deleted.
+- Improved Arabic search, batch uploads, exports, keyboard navigation and screen reader feedback.
+- Restored reverse search rate limiting and added a CI check before automatic deployments.
+
 ### Fixed: places missing from the datasets (2026-12-25)
 - Saudi mosques were fetched in unordered pages that overlapped, so each refresh missed a different few thousand. They are now split by the last digit of their QID, which returns every one exactly once and has no 75,000 ceiling.
 - The Wikidata cache kept one country per item, so a retrain dropped border places from all but one of their countries. It now keeps every country, and older caches are converted on first use.

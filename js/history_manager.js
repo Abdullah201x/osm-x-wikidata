@@ -193,14 +193,18 @@ const HistoryManager = {
     const elemCountEl = document.getElementById("history-kpi-elements");
     if (elemCountEl) elemCountEl.innerText = wdHistory.length.toLocaleString("en-US");
 
+    // Edits sharing an EditGroups id form one batch; an edit alone in its group is a single one.
+    const groupSizes = new Map();
+    wdHistory.forEach(h => {
+      if (h.batchId) groupSizes.set(h.batchId, (groupSizes.get(h.batchId) || 0) + 1);
+    });
     const batchCountEl = document.getElementById("history-kpi-batch");
     if (batchCountEl) {
-      const uniqueBatches = new Set(wdHistory.map(h => h.batchId)).size;
-      batchCountEl.innerText = uniqueBatches.toLocaleString("en-US");
+      batchCountEl.innerText = [...groupSizes.values()].filter(n => n > 1).length.toLocaleString("en-US");
     }
 
     const singleCountEl = document.getElementById("history-kpi-single");
-    if (singleCountEl) singleCountEl.innerText = wdHistory.length.toLocaleString("en-US");
+    if (singleCountEl) singleCountEl.innerText = wdHistory.filter(h => !(groupSizes.get(h.batchId) > 1)).length.toLocaleString("en-US");
   },
 
   renderWikidataList(wdHistory) {
@@ -460,8 +464,10 @@ const HistoryManager = {
     // Filter pills
     document.querySelectorAll(".history-filter-btn").forEach(btn => {
       btn.onclick = () => {
-        document.querySelectorAll(".history-filter-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
+        document.querySelectorAll(".history-filter-btn").forEach(b => {
+          b.classList.toggle("active", b === btn);
+          b.setAttribute("aria-pressed", String(b === btn));
+        });
         this.activeFilter = btn.getAttribute("data-filter") || "all";
         this.render();
       };
@@ -493,6 +499,8 @@ const HistoryManager = {
       btnClear.onclick = () => {
         const msg = i18n("confirmClearHistory");
         if (confirm(msg)) {
+          // Before the OSM clear, whose event refreshes the counters for both histories.
+          localStorage.removeItem("osm_wd_wikidata_edit_history");
           OsmAuth.clearChangesetHistory();
           this.render();
         }

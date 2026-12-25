@@ -6,11 +6,13 @@ P31 classes, Wikipedia links, and Commons images. Includes SQLite caching.
 
 import os
 import re
+import json
 import time
 import sqlite3
 import requests
 from typing import Dict, List, Any, Optional
 from pipeline.config import GCC_COUNTRIES, BASE_DIR, classify_p31, P31_ONTOLOGY
+from pipeline.physicality_filter import NON_MAPPABLE_P31
 
 _RE_HTTP_WIKIMEDIA = re.compile(r"^http://(commons|upload)\.wikimedia\.org/", re.IGNORECASE)
 
@@ -27,6 +29,11 @@ USER_AGENT = "OSMxWikidataLinker/1.0 (https://github.com/abdullah201x; GCC Mappi
 # Saudi mosques exceed what one query returns in time, so they are split by the last digit of the QID.
 # Unlike LIMIT/OFFSET without ORDER BY, the parts never overlap or miss items (and sorting times out).
 QID_DIGIT_GROUPS = ("01", "23", "45", "67", "89")
+
+
+# 2026-12-25 15:25:46 UTC: rows cached before this lack border places and some Saudi mosques (#41).
+# They are only a fallback for when a fresh query fails.
+CACHE_COMPLETE_SINCE = 1798212346
 
 
 def _qid_order(item: Dict[str, Any]) -> int:
@@ -104,9 +111,24 @@ def parse_point_coords(coords_str: str) -> Optional[tuple]:
 RE_MOSQUE_NAME = re.compile(r'(?<![\u0600-\u06FF])(ال)?(جامع|مسجد|مصلى)(?![\u0600-\u06FF])')
 RE_MOSQUE_NAME_EN = re.compile(r'\b(mosque|masjid)\b', re.IGNORECASE)
 
+def pick_p31(p31_qids) -> str:
+    """The class that describes an item best, whatever order WDQS returned them in.
+
+    A class we know wins. An event class comes before an unknown one, because the unknown class of
+    an event is usually an event too ("Grand Mosque seizure"). Ties go to the lowest QID number."""
+    def rank(q: str) -> tuple:
+        group = 0 if q in P31_ONTOLOGY else 1 if q in NON_MAPPABLE_P31 else 2
+        return group, int(q[1:]) if q[1:].isdigit() else 0, q
+    return min((q for q in p31_qids if q), key=rank, default="")
+
+
 def classify_item(name_ar: str, name_en: str, p31_qid: str, p31_label: str) -> tuple:
-    """Returns (cat_id, p31_qid, p31_label), promoting items named like mosques to the worship category."""
-    if RE_MOSQUE_NAME.search(name_ar or "") or RE_MOSQUE_NAME.search(name_en or "") or RE_MOSQUE_NAME_EN.search(name_en or ""):
+    """Returns (cat_id, p31_qid, p31_label), promoting items named like mosques to the worship category.
+
+    Events keep their class, so the physicality filter can still drop "Grand Mosque seizure"."""
+    if p31_qid not in NON_MAPPABLE_P31 and (
+        RE_MOSQUE_NAME.search(name_ar or "") or RE_MOSQUE_NAME.search(name_en or "") or RE_MOSQUE_NAME_EN.search(name_en or "")
+    ):
         return 6, "Q32815", "مسجد / جامع"
     if not p31_label and p31_qid in P31_ONTOLOGY:
         p31_label = P31_ONTOLOGY[p31_qid].get("name_ar") or P31_ONTOLOGY[p31_qid].get("name_en") or p31_qid
@@ -148,10 +170,10 @@ def fetch_sparql(query: str, max_retries: int = 5, timeout: int = 90) -> Optiona
             time.sleep(wait)
     return None
 
-def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> List[Dict[str, Any]]:
+def fetch_country_wikidata(country_code: str, force_refresh: bool = False, allow_incomplete: bool = False) -> List[Dict[str, Any]]:
     """
     Fetches all coordinate-bearing Wikidata items for a GCC country.
-    Uses SQLite local cache if available and fresh.
+    Uses SQLite local cache if available and complete (allow_incomplete: also rows from before #41).
     """
     init_cache_db()
     country_code = country_code.upper()
@@ -164,12 +186,12 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
     # Check cache
     conn = sqlite3.connect(CACHE_DB)
     cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM wikidata_cache WHERE country_code = ?", (country_code,))
-    count = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*), MIN(updated_at) FROM wikidata_cache WHERE country_code = ?", (country_code,))
+    count, cached_at = cursor.fetchone()
 
     now = int(time.time())
     # If we have cached items and not forcing refresh, return from cache
-    if count > 0 and not force_refresh:
+    if count > 0 and not force_refresh and (allow_incomplete or cached_at >= CACHE_COMPLETE_SINCE):
         print(f"  [Wikidata] Loading {count} items for {country_code} from local cache...")
         cursor.execute("""
         SELECT qid, country_code, lat, lon, cat_id, p31_qid, p31_label,
@@ -280,7 +302,7 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
             conn.close()
             if count > 0:
                 print(f"  [Wikidata] SPARQL query {idx+1} failed; keeping the {count} cached items for {country_code}.")
-                return fetch_country_wikidata(country_code, force_refresh=False)
+                return fetch_country_wikidata(country_code, allow_incomplete=True)
             raise RuntimeError(f"Wikidata SPARQL query {idx+1} failed for {country_code} and no cache is available.")
         all_bindings.extend(bindings)
         # Polite pause between WDQS queries to avoid triggering per-client 429 rate limits
@@ -288,8 +310,11 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
 
     print(f"  [Wikidata] Received {len(all_bindings)} records for {country_code}.")
 
-    # Deduplicate & parse
+    # Deduplicate & parse. An item has one row per combination of its values, in no fixed order;
+    # sorting makes the first coordinates, image etc. the same ones every day.
+    all_bindings.sort(key=lambda b: json.dumps(b, sort_keys=True))
     seen_qids = {}
+    p31_by_qid: Dict[str, set] = {}
     for b in all_bindings:
         item_uri = b.get("item", {}).get("value", "")
         qid = item_uri.split("/")[-1]
@@ -304,7 +329,7 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
 
         p31_uri = b.get("p31", {}).get("value", "")
         p31_qid = p31_uri.split("/")[-1] if p31_uri else ""
-        p31_lbl = b.get("p31Label", {}).get("value", "")
+        p31_by_qid.setdefault(qid, set()).add(p31_qid)
 
         # Labels
         name_ar = b.get("itemLabel_ar", {}).get("value", "")
@@ -316,9 +341,6 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
                 name_ar = fallback_label
             else:
                 name_en = fallback_label
-
-        # Intelligent Mosque / Category detection
-        cat_id, p31_qid, p31_lbl = classify_item(name_ar, name_en, p31_qid, p31_lbl)
 
         desc_ar = b.get("desc_ar", {}).get("value", "")
         desc_en = b.get("desc_en", {}).get("value", "")
@@ -344,9 +366,6 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
             "country": country_code,
             "lat": round(lat, 6),
             "lon": round(lon, 6),
-            "cat": cat_id,
-            "p31": p31_qid,
-            "p31_label": p31_lbl,
             "name_ar": name_ar,
             "name_en": name_en,
             "desc_ar": desc_ar,
@@ -371,6 +390,11 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False) -> Li
             for k in ("name_ar", "name_en", "desc_ar", "desc_en", "wikipedia_ar", "wikipedia_en", "image", "osm_id", "website", "dissolved", "twitter", "instagram", "facebook"):
                 if not curr.get(k) and item_obj.get(k):
                     curr[k] = item_obj[k]
+
+    # Intelligent Mosque / Category detection, once all classes and names of an item are known
+    for qid, item in seen_qids.items():
+        item["cat"], item["p31"], item["p31_label"] = classify_item(
+            item["name_ar"], item["name_en"], pick_p31(p31_by_qid[qid]), "")
 
     # Save to SQLite cache
     cursor.execute("DELETE FROM wikidata_cache WHERE country_code = ?", (country_code,))

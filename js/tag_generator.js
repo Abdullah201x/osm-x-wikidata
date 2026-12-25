@@ -141,61 +141,61 @@ const TagGenerator = {
         tags["religion"] = "muslim";
       }
       // 2. Commercial Banks / ATMs
-      else if (lowerAr.includes("بنك") || lowerAr.includes("مصرف") || lowerEn.includes("bank")) {
+      else if (lowerAr.includes("بنك") || lowerAr.includes("مصرف") || /\b(banks?)\b/.test(lowerEn)) {
         tags["amenity"] = "bank";
       }
       // 3. Fuel Stations
-      else if (lowerAr.includes("محطة وقود") || lowerAr.includes("محطة بنزين") || lowerEn.includes("fuel") || lowerEn.includes("petrol")) {
+      else if (lowerAr.includes("محطة وقود") || lowerAr.includes("محطة بنزين") || /\b(fuel|petrol)\b/.test(lowerEn)) {
         tags["amenity"] = "fuel";
       }
       // 4. Supermarkets / Grocery
-      else if (lowerAr.includes("سوبرماركت") || lowerAr.includes("هايبرماركت") || lowerAr.includes("تموينات") || lowerEn.includes("supermarket") || lowerEn.includes("hypermarket")) {
+      else if (lowerAr.includes("سوبرماركت") || lowerAr.includes("هايبرماركت") || lowerAr.includes("تموينات") || /\b((super|hyper)markets?)\b/.test(lowerEn)) {
         tags["shop"] = "supermarket";
       }
       // 5. Healthcare (Hospitals / Clinics / Pharmacies)
-      else if (lowerAr.includes("صيدلية") || lowerEn.includes("pharmacy")) {
+      else if (lowerAr.includes("صيدلية") || /\b(pharmacy|pharmacies)\b/.test(lowerEn)) {
         tags["amenity"] = "pharmacy";
       }
-      else if (lowerAr.includes("مستوصف") || lowerAr.includes("عيادة") || lowerEn.includes("clinic")) {
+      else if (lowerAr.includes("مستوصف") || lowerAr.includes("عيادة") || /\b((poly)?clinics?)\b/.test(lowerEn)) {
         tags["amenity"] = "clinic";
       }
-      else if (lowerAr.includes("مستشفى") || lowerAr.includes("مركز صحي") || lowerEn.includes("hospital")) {
+      else if (lowerAr.includes("مستشفى") || lowerAr.includes("مركز صحي") || /\b(hospitals?)\b/.test(lowerEn)) {
         tags["amenity"] = "hospital";
       }
       // 6. Education
-      else if (lowerAr.includes("جامعة") || lowerEn.includes("university")) {
+      else if (lowerAr.includes("جامعة") || /\b(university)\b/.test(lowerEn)) {
         tags["amenity"] = "university";
       }
-      else if (lowerAr.includes("مدرسة") || lowerAr.includes("ثانوية") || lowerAr.includes("ابتدائية") || lowerEn.includes("school")) {
+      else if (lowerAr.includes("مدرسة") || lowerAr.includes("ثانوية") || lowerAr.includes("ابتدائية") || /\b(schools?)\b/.test(lowerEn)) {
         tags["amenity"] = "school";
       }
-      // 7. Heritage & Forts
-      else if (lowerAr.includes("قلعة") || lowerAr.includes("حصن") || lowerEn.includes("fort") || lowerEn.includes("castle")) {
+      // 7. Hotels, before heritage and nature: they are often named after forts, wadis and mountains
+      else if (lowerAr.includes("فندق") || /\b(hotels?)\b/.test(lowerEn)) {
+        tags["tourism"] = "hotel";
+      }
+      // 8. Heritage & Forts
+      else if (lowerAr.includes("قلعة") || lowerAr.includes("حصن") || /\b(forts?|fortress|castles?)\b/.test(lowerEn)) {
         tags["historic"] = "castle";
       }
-      else if (lowerAr.includes("أثري") || lowerAr.includes("نقوش") || lowerAr.includes("موقع تاريخي") || lowerEn.includes("archaeological") || lowerEn.includes("historic")) {
+      else if (lowerAr.includes("أثري") || lowerAr.includes("نقوش") || lowerAr.includes("موقع تاريخي") || /\b(archaeological|historic|historical)\b/.test(lowerEn)) {
         tags["historic"] = "archaeological_site";
       }
-      // 8. Nature & Geography
-      else if (lowerAr.includes("جبل") || lowerEn.includes("jabal") || lowerEn.includes("mount")) {
+      // 9. Nature & Geography
+      else if (lowerAr.includes("جبل") || /\b(jabal|mount|mountains?)\b/.test(lowerEn)) {
         tags["natural"] = "peak";
       }
-      else if (lowerAr.includes("وادي") || lowerEn.includes("wadi")) {
+      else if (lowerAr.includes("وادي") || /\b(wadi)\b/.test(lowerEn)) {
         tags["waterway"] = "wadi";
       }
-      else if (lowerAr.includes("جزيرة") || lowerEn.includes("island")) {
+      else if (lowerAr.includes("جزيرة") || /\b(islands?)\b/.test(lowerEn)) {
         tags["place"] = "island";
       }
-      else if (lowerAr.includes("بئر") || lowerEn.includes("well")) {
+      else if (lowerAr.includes("بئر") || /\b(wells?)\b/.test(lowerEn)) {
         tags["man_made"] = "water_well";
       }
-      // 9. Shopping Malls & Commercial
-      else if (lowerAr.includes("مول") || lowerAr.includes("سنتر") || lowerEn.includes("mall")) {
+      // 10. Shopping Malls & Commercial
+      else if (lowerAr.includes("مول") || lowerAr.includes("سنتر") || /\b(malls?)\b/.test(lowerEn)) {
         tags["shop"] = "mall";
-      }
-      // 10. Hotels
-      else if (lowerAr.includes("فندق") || lowerEn.includes("hotel")) {
-        tags["tourism"] = "hotel";
       }
       // Fallback based on category
       else {
@@ -215,13 +215,11 @@ const TagGenerator = {
     // NSI Dissolution Handling: If feature is dissolved/demolished, mark end_date
     if (dissolvedYear) {
       tags["end_date"] = dissolvedYear;
-      // Convert active amenity to disused or historic to avoid mapping defunct objects as active
-      if (tags["amenity"]) {
-        tags[`disused:amenity`] = tags["amenity"];
-        delete tags["amenity"];
-      } else if (tags["shop"]) {
-        tags[`disused:shop`] = tags["shop"];
-        delete tags["shop"];
+      // Move the active tag to a lifecycle prefix to avoid mapping defunct objects as active
+      for (const key of ["amenity", "shop", "tourism", "leisure", "aeroway", "man_made", "place"]) {
+        if (!tags[key]) continue;
+        tags[`${key === "place" ? "abandoned" : "disused"}:${key}`] = tags[key];
+        delete tags[key];
       }
       if (!tags["historic"]) {
         tags["historic"] = "ruins";

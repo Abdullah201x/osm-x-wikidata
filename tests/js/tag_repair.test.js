@@ -9,7 +9,7 @@ let TagRepairDialog;
 let TRANSLATIONS;
 
 beforeAll(() => {
-  ({ TRANSLATIONS } = loadScript('translations.js', ['TRANSLATIONS']));
+  ({ TRANSLATIONS } = loadScript('translations.js', ['TRANSLATIONS', 'i18n']));
   OsmAuth = loadScript('osm_oauth.js', ['OsmAuth']).OsmAuth;
   ({ TagRepairDialog } = loadScript('tag_repair_dialog.js', ['TagRepairDialog']));
 });
@@ -109,6 +109,13 @@ describe('OsmAuth.previewOsmTagRepair', () => {
     expect(preview.changed).toBe(false);
   });
 
+  it.each([['replace', {}], ['replace', { newQid: 'nonsense' }], ['migrate', { newQid: 'Q0' }]])(
+    'refuses a %s that would publish an empty or invalid QID (%o)', async (type, extra) => {
+      const calls = mockOsm();
+      await expect(OsmAuth.previewOsmTagRepair('node/123', type, { fromTag: 'wikidata', expectedValue: 'Q27660', ...extra })).rejects.toThrow();
+      expect(calls.changeset).toBeNull();
+    });
+
   it('rejects unknown repair types before any request', async () => {
     const calls = mockOsm();
     await expect(OsmAuth.previewOsmTagRepair('node/123', 'explode')).rejects.toThrow('Unknown repairType');
@@ -206,6 +213,17 @@ describe('TagRepairDialog', () => {
     await expect(result).resolves.toEqual({ changesetId: '555' });
     expect(onConfirm).toHaveBeenCalledWith('My comment');
     expect(document.getElementById('tag-repair-modal').style.display).toBe('none');
+  });
+
+  it('re-enables Cancel when reopened after a successful publish', async () => {
+    const p = await preview();
+    const first = TagRepairDialog.open(p, { t: t(), onConfirm: async () => ({}) });
+    document.getElementById('btn-confirm-tag-repair').click();
+    await first;
+    const second = TagRepairDialog.open(p, { t: t(), onConfirm: vi.fn() });
+    document.getElementById('btn-cancel-tag-repair').click();
+    expect(document.getElementById('tag-repair-modal').style.display).toBe('none');
+    await expect(second).resolves.toBeNull();
   });
 
   it('blocks publishing and explains a stale element', async () => {
