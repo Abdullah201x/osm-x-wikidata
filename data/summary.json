@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-12-25T19:55:17Z",
+  "updated_at": "2026-12-26T13:41:34Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
-  "total_items": 94959,
-  "total_missing": 85377,
-  "total_candidates": 5674,
-  "total_linked": 3908,
+  "total_items": 94960,
+  "total_missing": 85375,
+  "total_candidates": 5593,
+  "total_linked": 3992,
   "countries": {
     "KW": {
       "name_en": "Kuwait",
@@ -12,20 +12,21 @@
       "file": "kw.json",
       "counts": {
         "total": 405,
-        "missing": 227,
-        "candidates": 61,
-        "linked": 117,
+        "missing": 228,
+        "candidates": 54,
+        "linked": 123,
         "filtered_non_physical": 208
       },
       "reverse_counts": {
-        "total_tagged": 208,
-        "missing_backlink": 130,
-        "missing_backlink_high": 27,
-        "missing_backlink_medium": 74,
-        "missing_backlink_low": 29,
+        "total_tagged": 214,
+        "missing_backlink": 60,
+        "missing_backlink_high": 6,
+        "missing_backlink_medium": 24,
+        "missing_backlink_low": 30,
         "broken_osm_tag": 9,
         "conflict": 13,
-        "review_gap": 49
+        "review_gap": 50,
+        "unverified": 0
       }
     },
     "QA": {
@@ -33,21 +34,22 @@
       "name_ar": "قطر",
       "file": "qa.json",
       "counts": {
-        "total": 2120,
-        "missing": 1701,
-        "candidates": 198,
-        "linked": 221,
+        "total": 2121,
+        "missing": 1699,
+        "candidates": 192,
+        "linked": 230,
         "filtered_non_physical": 954
       },
       "reverse_counts": {
-        "total_tagged": 301,
-        "missing_backlink": 188,
-        "missing_backlink_high": 64,
-        "missing_backlink_medium": 94,
-        "missing_backlink_low": 30,
-        "broken_osm_tag": 8,
-        "conflict": 42,
-        "review_gap": 75
+        "total_tagged": 308,
+        "missing_backlink": 166,
+        "missing_backlink_high": 49,
+        "missing_backlink_medium": 84,
+        "missing_backlink_low": 33,
+        "broken_osm_tag": 6,
+        "conflict": 43,
+        "review_gap": 75,
+        "unverified": 0
       }
     },
     "AE": {
@@ -69,7 +71,8 @@
         "missing_backlink_low": 135,
         "broken_osm_tag": 49,
         "conflict": 204,
-        "review_gap": 575
+        "review_gap": 575,
+        "unverified": 0
       }
     },
     "OM": {
@@ -78,20 +81,21 @@
       "file": "om.json",
       "counts": {
         "total": 2807,
-        "missing": 1682,
+        "missing": 1681,
         "candidates": 373,
-        "linked": 752,
+        "linked": 753,
         "filtered_non_physical": 629
       },
       "reverse_counts": {
         "total_tagged": 900,
-        "missing_backlink": 707,
-        "missing_backlink_high": 129,
-        "missing_backlink_medium": 404,
+        "missing_backlink": 702,
+        "missing_backlink_high": 127,
+        "missing_backlink_medium": 401,
         "missing_backlink_low": 174,
-        "broken_osm_tag": 3,
+        "broken_osm_tag": 2,
         "conflict": 42,
-        "review_gap": 453
+        "review_gap": 453,
+        "unverified": 0
       }
     },
     "SA": {
@@ -100,20 +104,21 @@
       "file": "sa.json",
       "counts": {
         "total": 84592,
-        "missing": 79003,
-        "candidates": 4190,
-        "linked": 1399,
+        "missing": 79002,
+        "candidates": 4150,
+        "linked": 1440,
         "filtered_non_physical": 4280
       },
       "reverse_counts": {
-        "total_tagged": 3442,
-        "missing_backlink": 1271,
-        "missing_backlink_high": 227,
+        "total_tagged": 3483,
+        "missing_backlink": 1280,
+        "missing_backlink_high": 235,
         "missing_backlink_medium": 655,
-        "missing_backlink_low": 389,
+        "missing_backlink_low": 390,
         "broken_osm_tag": 70,
-        "conflict": 677,
-        "review_gap": 611
+        "conflict": 678,
+        "review_gap": 616,
+        "unverified": 0
       }
     },
     "BH": {
@@ -122,40 +127,41 @@
       "file": "bh.json",
       "counts": {
         "total": 544,
-        "missing": 278,
-        "candidates": 70,
-        "linked": 196,
+        "missing": 279,
+        "candidates": 42,
+        "linked": 223,
         "filtered_non_physical": 69
       },
       "reverse_counts": {
-        "total_tagged": 236,
-        "missing_backlink": 169,
-        "missing_backlink_high": 84,
-        "missing_backlink_medium": 61,
+        "total_tagged": 263,
+        "missing_backlink": 195,
+        "missing_backlink_high": 103,
+        "missing_backlink_medium": 68,
         "missing_backlink_low": 24,
         "broken_osm_tag": 7,
         "conflict": 15,
-        "review_gap": 59
+        "review_gap": 75,
+        "unverified": 0
       }
     }
   },
   "total_filtered_non_physical": 6341,
   "reverse_totals": {
-    "total_tagged": 6689,
-    "missing_backlink": 3486,
-    "missing_backlink_high": 1039,
-    "missing_backlink_medium": 1666,
-    "missing_backlink_low": 781,
-    "broken_osm_tag": 146,
-    "conflict": 993,
-    "review_gap": 1822
+    "total_tagged": 6770,
+    "missing_backlink": 3424,
+    "missing_backlink_high": 1028,
+    "missing_backlink_medium": 1610,
+    "missing_backlink_low": 786,
+    "broken_osm_tag": 143,
+    "conflict": 995,
+    "review_gap": 1844
   },
   "timings_s": {
-    "pbf_extract": 10.8,
-    "boundaries": 7.0,
-    "wikidata_sparql": 119.4,
-    "matching": 89.2,
+    "pbf_extract": 12.4,
+    "boundaries": 8.1,
+    "wikidata_sparql": 82.9,
+    "matching": 87.2,
     "export": 0.5,
-    "reverse_qa": 50.8
+    "reverse_qa": 52.6
   }
 }
