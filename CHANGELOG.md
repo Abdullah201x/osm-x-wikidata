@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed (2026-12-26)
+- The daily update no longer fails when reverse QA issues are fixed upstream. The guard now checks how many tagged objects were audited and how many got no Wikidata answer.
+
 ### Fixed (2026-12-25)
 - OSM edits check current tags before linking or repairing a place. Conflicting links and ambiguous duplicates require review.
 - Wikidata edits check existing statements and use the current revision to guard against concurrent changes.

@@ -111,34 +111,35 @@ def _forward(cc, linked, total=1000):
     return {"country": cc.upper(), "counts": counts, "items": rows}
 
 
-def _reverse(cc, missing_qid=0, total=1000):
+def _reverse(cc, missing_qid=0, total=1000, tagged=2000, unverified=0):
     rows = [
         {"osm_type": "n", "osm_id": i + 1, "qid": "Q1", "confidence": 1.0, "reasons": [],
          "kind": "broken_osm_tag" if i < missing_qid else "missing_backlink",
          "subkind": "missing_qid" if i < missing_qid else "high_confidence"}
         for i in range(total)
     ]
-    counts = {"broken_osm_tag": missing_qid, "missing_backlink": total - missing_qid, "conflict": 0, "review_gap": 0}
+    counts = {"broken_osm_tag": missing_qid, "missing_backlink": total - missing_qid, "conflict": 0, "review_gap": 0,
+              "total_tagged": tagged, "unverified": unverified}
     return {"country": cc.upper(), "counts": counts, "items": rows}
 
 
 @pytest.fixture
 def run_all(tmp_path, monkeypatch):
     """Runs validate_all_datasets() with the same old/new datasets for every country."""
-    def run(old, new):
-        def files(linked, missing_qid):
+    def run(old, new, old_reverse={}, new_reverse={}):
+        def files(linked, missing_qid, reverse):
             out = {}
             for cc in (c.lower() for c in vd.GCC_COUNTRIES):
                 out[f"data/{cc}.json"] = _forward(cc, linked)
                 out[f"data/{cc}_linkable.json"] = derive_linkable(out[f"data/{cc}.json"])
-                out[f"data/reverse_{cc}.json"] = _reverse(cc, missing_qid)
+                out[f"data/reverse_{cc}.json"] = _reverse(cc, missing_qid, **reverse)
             return out
 
         (tmp_path / "data").mkdir(exist_ok=True)
-        for rel, data in files(*new).items():
+        for rel, data in files(*new, new_reverse).items():
             (tmp_path / rel).write_text(json.dumps(data), encoding="utf-8")
         (tmp_path / "data" / "summary.json").write_text('{"total_items": 1, "countries": {}}', encoding="utf-8")
-        committed = files(*old)
+        committed = files(*old, old_reverse)
         monkeypatch.setattr(vd, "BASE_DIR", str(tmp_path))
         monkeypatch.setattr(vd, "DATA_DIR", str(tmp_path / "data"))
         monkeypatch.setattr(vd, "get_git_file_json", lambda rel: committed.get(rel, {}))
@@ -165,6 +166,19 @@ def test_missing_qid_rise_guard(run_all, old, new, blocked):
     errors = run_all(old=(900, old), new=(890, new))
     assert any("missing_qid" in e for e in errors) is blocked
     assert blocked or errors == []
+
+
+@pytest.mark.parametrize("new_reverse, blocked_by", [
+    ({"total": 100}, None),                   # anomalies fixed upstream
+    ({"tagged": 1500}, "tagged objects"),     # OSM side lost
+    ({"unverified": 500}, "no Wikidata answer"),
+])
+def test_reverse_guard_measures_inputs_not_anomalies(run_all, new_reverse, blocked_by):
+    errors = run_all(old=(900, 0), new=(900, 0), new_reverse=new_reverse)
+    if blocked_by:
+        assert any("reverse_bh" in e and blocked_by in e for e in errors)
+    else:
+        assert errors == []
 
 
 def test_corruption_after_row_200_is_caught(tmp_path):

@@ -4,7 +4,8 @@ Sanity checks run after the data update pipeline and before anything is committe
 Exits non-zero (which blocks CI and stops git publish) when any dataset:
 1. Is missing or unreadable.
 2. Violates schema (forward 15-element tuples, reverse QA anomaly dicts).
-3. Has shrunk suspiciously compared with the last published git commit (MIN_RATIO = 0.8).
+3. Has shrunk suspiciously compared with the last published git commit (MIN_RATIO = 0.8). Reverse QA is
+   measured by the tagged objects audited, not by its anomalies, which fall as people fix them.
 4. Reports a sharp rise in deleted Wikidata items (reverse QA), which points to a failed lookup.
 """
 
@@ -27,6 +28,9 @@ MIN_RATIO = 0.8
 
 # Linkable rows include ML candidates, which a matcher change can move a lot; only a collapse is an error.
 MIN_LINKABLE_RATIO = 0.5
+
+# Tagged objects Wikidata gave no answer for produce no findings, so a large share means a failed lookup.
+MAX_UNVERIFIED_RATIO = 0.2
 
 # A failed Wikidata lookup must never publish as "deleted item, remove the tag". Lookups run 50 QIDs at a
 # time, so one bad batch adds about 50 rows. Block only when missing_qid grew by at least that many AND more
@@ -285,9 +289,15 @@ def validate_all_datasets() -> List[str]:
         prev_data = get_git_file_json(rel_path)
         prev_count = len(prev_data.get("items", [])) if prev_data else None
         status = "OK"
-        if prev_count and count < prev_count * MIN_RATIO:
-            errors.append(f"{rel_path}: {count:,} items, down from {prev_count:,} (>20% drop!)")
+        counts = _load_items(full_path).get("counts", {})
+        tagged, prev_tagged = counts.get("total_tagged", 0), prev_data.get("counts", {}).get("total_tagged", 0)
+        if tagged < prev_tagged * MIN_RATIO:
+            errors.append(f"{rel_path}: {tagged:,} tagged objects audited, down from {prev_tagged:,} (>20% drop!)")
             status = "SHRUNK"
+        unverified = counts.get("unverified", 0)
+        if unverified > tagged * MAX_UNVERIFIED_RATIO:
+            errors.append(f"{rel_path}: no Wikidata answer for {unverified:,} of {tagged:,} tagged objects")
+            status = "SUSPECT"
         missing, prev_missing = _count_missing_qid(_load_items(full_path)), _count_missing_qid(prev_data)
         if missing - prev_missing >= MISSING_QID_MIN_RISE and missing > prev_missing * MISSING_QID_MAX_RATIO:
             errors.append(

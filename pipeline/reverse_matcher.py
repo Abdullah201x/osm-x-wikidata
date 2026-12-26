@@ -1099,7 +1099,8 @@ def run_reverse_analysis(
         "missing_backlink_low": 0,
         "broken_osm_tag": 0,
         "conflict": 0,
-        "review_gap": 0
+        "review_gap": 0,
+        "unverified": 0  # no Wikidata answer, so no verdict; validate_data blocks a large share
     }
 
     for obj in objects:
@@ -1107,6 +1108,8 @@ def run_reverse_analysis(
         norm_q = normalize_malformed_qid(raw_q) or raw_q
         ent = wd_entities.get(norm_q) or wd_entities.get(raw_q)
         m_info = multi_info.get(norm_q)
+        if not ent and RE_CANONICAL_QID.match(raw_q):
+            counts["unverified"] += 1
 
         obj_findings = analyzer.audit_object(obj, ent, m_info, existing_osm_ids)
         for f in obj_findings:
