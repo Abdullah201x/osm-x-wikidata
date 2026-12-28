@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-27T11:01:27Z",
+  "updated_at": "2026-12-28T12:52:01Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
-  "total_items": 94998,
+  "total_items": 94999,
   "total_missing": 85410,
-  "total_candidates": 5567,
+  "total_candidates": 5568,
   "total_linked": 4021,
   "countries": {
     "KW": {
@@ -103,17 +103,17 @@
       "name_ar": "المملكة العربية السعودية",
       "file": "sa.json",
       "counts": {
-        "total": 84629,
+        "total": 84630,
         "missing": 79037,
-        "candidates": 4124,
+        "candidates": 4125,
         "linked": 1468,
         "filtered_non_physical": 4280
       },
       "reverse_counts": {
         "total_tagged": 3511,
-        "missing_backlink": 1308,
-        "missing_backlink_high": 255,
-        "missing_backlink_medium": 662,
+        "missing_backlink": 1304,
+        "missing_backlink_high": 252,
+        "missing_backlink_medium": 661,
         "missing_backlink_low": 391,
         "broken_osm_tag": 70,
         "conflict": 678,
@@ -148,20 +148,20 @@
   "total_filtered_non_physical": 6341,
   "reverse_totals": {
     "total_tagged": 6799,
-    "missing_backlink": 3453,
-    "missing_backlink_high": 1048,
-    "missing_backlink_medium": 1617,
+    "missing_backlink": 3449,
+    "missing_backlink_high": 1045,
+    "missing_backlink_medium": 1616,
     "missing_backlink_low": 788,
     "broken_osm_tag": 143,
     "conflict": 995,
     "review_gap": 1859
   },
   "timings_s": {
-    "pbf_extract": 10.1,
-    "boundaries": 6.1,
-    "wikidata_sparql": 139.1,
-    "matching": 84.0,
-    "export": 0.4,
-    "reverse_qa": 55.3
+    "pbf_extract": 8.2,
+    "boundaries": 5.9,
+    "wikidata_sparql": 131.3,
+    "matching": 61.3,
+    "export": 0.3,
+    "reverse_qa": 55.8
   }
 }
