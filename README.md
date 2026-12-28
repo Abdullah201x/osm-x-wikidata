@@ -3,7 +3,7 @@
 
 [![CI](https://github.com/Abdullah201x/osm-x-wikidata/actions/workflows/ci.yml/badge.svg)](https://github.com/Abdullah201x/osm-x-wikidata/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.12](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com/)
 [![OpenStreetMap](https://img.shields.io/badge/OpenStreetMap-API%200.6%20OAuth2-7EBC6F.svg)](https://www.openstreetmap.org/)
 [![Wikidata](https://img.shields.io/badge/Wikidata-OAuth2%20PKCE-339966.svg)](https://www.wikidata.org/)
@@ -83,8 +83,9 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 │   │   ├── limiter.py        # SlowAPI rate limiting configuration
 │   │   ├── main.py           # FastAPI application entrypoint
 │   │   └── store.py          # In-memory dataset store with atomic hot-reload
-│   ├── Dockerfile            # Pinned python:3.12-slim non-root container
-│   └── requirements.txt      # Backend Python dependencies
+│   ├── Dockerfile            # python:3.15-slim non-root container
+│   ├── requirements.in       # Backend Python dependencies
+│   └── requirements.txt      # Lock file compiled from requirements.in
 ├── css/
 │   ├── signs.css             # Road signs shared with saudiosm.org (copied unchanged)
 │   ├── signs/                # Status signs (SVG)
@@ -133,7 +134,8 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 ├── docs/                     # Project map, import guidelines, and planning docs
 ├── package.json              # Dev-only frontend tooling (eslint, vitest, playwright)
 ├── pytest.ini                # Pytest configuration
-├── requirements.txt          # Root Python dependencies (pipeline + tests)
+├── requirements.in           # Root Python dependencies (pipeline + tests)
+├── requirements.txt          # Lock file compiled from requirements.in
 ├── serve_ssl.py              # Local dev/e2e server (HTTPS or --http) with production CSP enforcement (--csp)
 └── update_data.py            # Master pipeline runner
 ```
@@ -154,9 +156,11 @@ pip install -r requirements.txt
 pip install -r backend/requirements.txt
 ```
 
+The `requirements.txt` files are lock files. To change a dependency, edit the `requirements.in` beside it and run the `uv pip compile` command at its top. `scikit-learn` is pinned to the version that trained `pipeline/ml_matcher_model.joblib`; upgrade it only together with a retrain.
+
 ### 2. Running Automated Tests
 
-Run the full Python test suite (42 tests, runs completely offline):
+Run the full Python test suite (runs completely offline):
 
 ```bash
 python -m pytest tests/ -q
@@ -167,7 +171,7 @@ Frontend checks use dev-only Node tooling (the site itself ships as plain static
 ```bash
 npm ci
 npm run lint     # ESLint over js/
-npm test         # Vitest + jsdom unit tests (12 files, 237 cases, no network)
+npm test         # Vitest + jsdom unit tests (no network)
 npm run smoke    # Playwright: desktop + mobile, production CSP, third-party traffic stubbed
 ```
 
@@ -220,7 +224,7 @@ The pipeline writes output to `data/<cc>.json`, `data/reverse_<cc>.json`, and up
 
 ## 🐳 Production Deployment (Coolify)
 
-Production runs on a Debian VPS (`159.195.192.148`) managed by **Coolify 4.5**.
+Production runs on a Debian VPS managed by **Coolify 4.5**.
 
 ```bash
 # Build and run with Docker Compose

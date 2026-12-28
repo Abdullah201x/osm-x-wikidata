@@ -22,6 +22,10 @@ FROM caddy:2.11-alpine
 COPY deploy/Caddyfile.container /etc/caddy/Caddyfile
 COPY --from=builder /build /srv/osmwd
 
+# Served at /revision.txt so deploy.yml can tell which commit is live
+ARG REVISION=unknown
+RUN echo "$REVISION" > /srv/osmwd/revision.txt
+
 EXPOSE 80
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \

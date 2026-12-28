@@ -57,7 +57,7 @@ export function loadApp() {
     };`;
   return loadScript(
     'app.js',
-    ['__app', 'loadCountry', 'computeViewportStats', 'applyFilters', 'setupKeyboardShortcuts', 'selectReverseItem', 'updateUrlHash'],
+    ['__app', 'loadCountry', 'computeViewportStats', 'formatDataRelativeAge', 'applyFilters', 'setupKeyboardShortcuts', 'selectReverseItem', 'updateUrlHash'],
     accessor
   );
 }

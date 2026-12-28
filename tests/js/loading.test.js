@@ -51,3 +51,17 @@ it('does not replace reverse summary badges with forward viewport counts', () =>
   app.computeViewportStats();
   expect(document.querySelector('#stat-missing-inview').textContent).toBe('High');
 });
+
+it('translates the high-confidence back-link count', async () => {
+  app.__app.set({ currentMode: 'reverse' });
+  document.body.innerHTML = '<span id="stat-missing-val"></span><span id="stat-missing-inview"></span>';
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+    jsonResponse({ country: 'BH', counts: { missing_backlink: 9, missing_backlink_high: 7 }, items: [] })));
+  await app.loadCountry('bh');
+  expect(document.querySelector('#stat-missing-inview').innerText).toBe('(7 بدقة عالية)');
+});
+
+it('marks data as stale at the 50 h limit the API uses', () => {
+  const age = (h) => app.formatDataRelativeAge(new Date(Date.now() - h * 3600e3).toISOString(), 'en').status;
+  expect([age(49), age(51)]).toEqual(['fresh', 'stale']);
+});

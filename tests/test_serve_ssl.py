@@ -62,6 +62,12 @@ def test_healthz_mirrors_caddy(server):
     assert resp.status == 200
 
 
+def test_analytics_script_is_an_empty_stub(server):
+    resp, body = _get(server, "/stats/script.js?v=1")
+    assert resp.status == 200
+    assert body == b""
+
+
 def test_api_without_a_backend_is_a_clear_503(server):
     resp, body = _get(server, "/api/v1/reverse?cc=sa")
     assert resp.status == 503

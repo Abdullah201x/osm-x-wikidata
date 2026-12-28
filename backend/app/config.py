@@ -37,6 +37,9 @@ MAX_DATASET_AGE_HOURS = float(os.environ.get("OSMWD_MAX_DATASET_AGE_HOURS", "50"
 ENVIRONMENT = os.environ.get("OSMWD_ENV", "development").strip().lower()
 IS_PRODUCTION = ENVIRONMENT == "production"
 
+# Git commit the image was built from (set by deploy.yml); the deploy check compares it.
+REVISION = os.environ.get("OSMWD_REVISION", "unknown")
+
 DOMAIN = os.environ.get("OSMWD_DOMAIN", "https://wikidata.saudiosm.org")
 
 ALLOWED_ORIGINS = [

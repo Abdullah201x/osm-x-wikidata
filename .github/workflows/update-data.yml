@@ -21,6 +21,7 @@ concurrency:
 jobs:
   update-data:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -103,5 +104,13 @@ jobs:
           else
             # summary.json always changes (updated_at), which keeps /api/healthz/freshness green.
             git commit -m "Auto-update GCC OSM x Wikidata datasets"
-            git push
+            # main may have moved while the pipeline ran: replay the data commit on top and retry.
+            # A real conflict (someone else changed data/) still fails the job.
+            for attempt in 1 2 3; do
+              git pull --rebase origin main
+              if git push origin HEAD:main; then exit 0; fi
+              sleep 5
+            done
+            echo "::error::Could not push the dataset commit after 3 attempts"
+            exit 1
           fi

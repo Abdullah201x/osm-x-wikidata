@@ -1,21 +1,18 @@
 version: 2
 updates:
-  # Python Dependencies (Pip)
-  - package-ecosystem: "pip"
-    directory: "/"
+  # Python lock files (requirements.in -> requirements.txt). One group, because CI installs
+  # both files together and their shared packages must stay on the same version.
+  - package-ecosystem: "uv"
+    directories:
+      - "/"
+      - "/backend"
     schedule:
       interval: "weekly"
+    ignore:
+      # The matcher model is a pickle tied to this version: upgrade it together with a retrain.
+      - dependency-name: "scikit-learn"
     groups:
       python-dependencies:
-        patterns:
-          - "*"
-
-  - package-ecosystem: "pip"
-    directory: "/backend"
-    schedule:
-      interval: "weekly"
-    groups:
-      backend-dependencies:
         patterns:
           - "*"
 
