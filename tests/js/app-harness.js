@@ -11,6 +11,7 @@ export function loadApp() {
   loadScript('arabic_utils.js', ['ArabicUtils']);
   loadScript('tools.js', ['escapeHtml', 'icon', 'safeUrl', 'commonsImageUrl']);
   loadScript('notify.js', ['Notify']);
+  loadScript('confirm_dialog.js', ['ConfirmDialog']);
   loadScript('import_access.js', ['ImportAccess']);
   loadScript('tag_generator.js', ['TagGenerator']);
 

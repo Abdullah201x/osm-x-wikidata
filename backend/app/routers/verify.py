@@ -111,13 +111,26 @@ async def verify_qid(
 
         client = get_http_client(request)
 
-        # 1. Fetch live Wikidata entity
+        # 1. Fetch live Wikidata entity (and OSM element concurrently when requested)
         wd_url = f"https://www.wikidata.org/w/api.php?action=wbgetentities&ids={qid}&props=info|labels|descriptions|claims|sitelinks&languages=ar|en&format=json"
-        try:
-            wd_resp = await client.get(wd_url)
-        except Exception:
-            logger.exception("Wikidata request failed for %s", qid)
+        if type_norm and osm_id:
+            osm_url = f"https://api.openstreetmap.org/api/0.6/{type_norm}/{osm_id}.json"
+            wd_raw, osm_raw = await asyncio.gather(
+                client.get(wd_url),
+                client.get(osm_url),
+                return_exceptions=True,
+            )
+        else:
+            try:
+                wd_raw = await client.get(wd_url)
+            except Exception as exc:
+                wd_raw = exc
+            osm_raw = None
+
+        if isinstance(wd_raw, BaseException):
+            logger.error("Wikidata request failed for %s", qid, exc_info=wd_raw)
             raise HTTPException(status_code=502, detail="Failed to reach Wikidata API.")
+        wd_resp = wd_raw
         raise_if_rate_limited(wd_resp, "Wikidata")
         entity = wikidata_entity(wd_resp, qid)
         if entity is None:
@@ -180,16 +193,15 @@ async def verify_qid(
             "p402": claim_values(claims, "P402"),     # relation
         }
 
-        # 2. Check live OSM element if provided
+        # 2. Parse live OSM element result if requested
         osm_summary = None
         if type_norm and osm_id:
-            osm_url = f"https://api.openstreetmap.org/api/0.6/{type_norm}/{osm_id}.json"
-            try:
-                osm_resp = await client.get(osm_url)
-            except Exception:
-                logger.exception("OSM request failed for %s/%s", type_norm, osm_id)
+            if isinstance(osm_raw, BaseException):
+                logger.error("OSM request failed for %s/%s", type_norm, osm_id, exc_info=osm_raw)
                 osm_resp = None
                 osm_summary = {"type": type_norm, "id": osm_id, "error": "Could not reach OpenStreetMap API."}
+            else:
+                osm_resp = osm_raw
             if osm_resp is not None:
                 raise_if_rate_limited(osm_resp, "OpenStreetMap")
                 if osm_resp.status_code == 200:

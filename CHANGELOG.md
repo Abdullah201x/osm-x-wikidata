@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Improved (2026-12-28)
+- Replaced all 7 native `window.confirm()` prompts with an accessible, XSS-safe in-app `ConfirmDialog` (`role="alertdialog"`, `Escape` closes only the dialog without dismissing modals beneath it, `.btn-danger` styling for destructive actions).
+- Added Arabic-normalized search to the Reverse QA backend (`backend/app/arabic.py`): queries now match across tashkeel, Alef variants, `ة`/`ه`, `ى`/`ي`, `جامع`/`مسجد`, and `مشفى`/`مستشفى`.
+- Parallelized live Wikidata and OSM verification requests in `/api/v1/verify/{qid}` with `asyncio.gather()` to cut verification latency while preserving rate-limit and transient-error handling.
+- Hardened production containers: added `persist_config off` and tab formatting to `deploy/Caddyfile.container` (eliminating read-only autosave errors and format warnings), removed test-only dependencies (`requests`, `respx`, `responses`) from `backend/requirements.txt`, and tightened the default `OSMWD_MAX_DATASET_AGE_HOURS` from 216h (weekly) to 50h (daily refresh + grace window).
+
 ### Fixed (2026-12-26)
 - The daily update no longer fails when reverse QA issues are fixed upstream. The guard now checks how many tagged objects were audited and how many got no Wikidata answer.
 

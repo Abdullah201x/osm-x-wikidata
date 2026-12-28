@@ -496,9 +496,14 @@ const HistoryManager = {
     // Clear history button
     const btnClear = document.getElementById("btn-history-clear");
     if (btnClear) {
-      btnClear.onclick = () => {
-        const msg = i18n("confirmClearHistory");
-        if (confirm(msg)) {
+      btnClear.onclick = async () => {
+        const ok = await ConfirmDialog.ask({
+          title: i18n("btnClearHistory"),
+          message: i18n("confirmClearHistory"),
+          confirmLabel: i18n("confirmClear"),
+          danger: true,
+        });
+        if (ok) {
           // Before the OSM clear, whose event refreshes the counters for both histories.
           localStorage.removeItem("osm_wd_wikidata_edit_history");
           OsmAuth.clearChangesetHistory();

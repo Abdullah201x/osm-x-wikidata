@@ -149,8 +149,10 @@ describe('WikidataEdit.addBatchOsmBacklinks', () => {
 describe('BatchManager upload', () => {
   const $ = (id) => document.getElementById(id);
   let finish, link;
+  const flush = () => Promise.resolve().then(() => Promise.resolve());
   const ok = (it) => ({ item: it, success: true, qid: it.qid, osmRef: it.osmRef, name: it.nameAr });
   const settle = async (toResult = ok) => {
+    await flush();
     const list = link.mock.calls.at(-1)[0];
     const results = list.map(toResult);
     const failCount = results.filter((r) => !r.success).length;
@@ -164,6 +166,7 @@ describe('BatchManager upload', () => {
     loadScript('translations.js', ['TRANSLATIONS', 'i18n']);
     loadScript('tools.js', ['escapeHtml', 'icon']);
     loadScript('notify.js', ['Notify']).Notify.clear();
+    loadScript('confirm_dialog.js', ['ConfirmDialog']);
     loadScript('osm_oauth.js', ['OsmAuth']);
     globalThis.LiveVerifier = { markVerifiedLocally: vi.fn() };
     globalThis.confirm = vi.fn(() => true);
@@ -184,6 +187,7 @@ describe('BatchManager upload', () => {
     stage(2);
     BatchManager.openModal();
     const run = BatchManager.executeUpload();
+    await flush();
     BatchManager.openModal();
     expect($('btn-batch-upload-confirm').disabled).toBe(true);
     await BatchManager.executeUpload();
@@ -207,6 +211,7 @@ describe('BatchManager upload', () => {
     BatchManager.openModal();
     expect($('batch-comment-input').value).toContain('Link 25 features');
     const run = BatchManager.executeUpload();
+    await flush();
     expect(link.mock.calls[0][0]).toHaveLength(25);
     expect(confirm.mock.calls[0][0]).toContain('next upload: 5');
     await settle();
@@ -252,17 +257,19 @@ describe('BatchManager upload', () => {
     expect(document.querySelectorAll('.toast--error')).toHaveLength(1);
   });
 
-  it('does not open a reverse finding in the forward inspector when clearing', () => {
+  it('does not open a reverse finding in the forward inspector when clearing', async () => {
     window.selectItem = vi.fn();
     window.selectedItem = { qid: 'Q1' };
     window.currentMode = 'reverse';
     stage(1);
     $('btn-batch-clear-all').click();
+    await flush();
     expect(window.selectItem).not.toHaveBeenCalled();
     window.currentMode = 'forward';
     stage(1);
     BatchManager.openModal(); // re-enables the button
     $('btn-batch-clear-all').click();
+    await flush();
     expect(window.selectItem).toHaveBeenCalledOnce();
   });
 });

@@ -452,6 +452,10 @@ const TRANSLATIONS = {
     preparing: "جارٍ التحضير…",
     presetArNameMatch: "تطابق أسماء",
     mobileReadOnly: "التحرير متاح على شاشة الحاسوب؛ هنا يمكنك التصفح والمعاينة.",
+    confirmTitle: "تأكيد",
+    confirmContinue: "متابعة",
+    confirmClear: "تفريغ",
+    confirmLogin: "تسجيل الدخول",
     footerText: 'بيانات <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a> و <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a> · مجتمع OSM السعودي: <a href="https://t.me/OSMSaudi" target="_blank" rel="noopener">تيليجرام</a>'
   },
   en: {
@@ -903,6 +907,10 @@ const TRANSLATIONS = {
     preparing: "Preparing…",
     presetArNameMatch: "name match",
     mobileReadOnly: "Editing is available on desktop; here you can browse and inspect.",
+    confirmTitle: "Confirm",
+    confirmContinue: "Continue",
+    confirmClear: "Clear",
+    confirmLogin: "Sign in",
     footerText: 'Data from <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a> & <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a> · Saudi OSM Community: <a href="https://t.me/OSMSaudi" target="_blank" rel="noopener">Telegram</a>'
   }
 };

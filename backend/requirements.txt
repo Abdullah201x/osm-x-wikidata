@@ -3,7 +3,4 @@ uvicorn[standard]>=0.58.0
 slowapi>=0.1.10
 pydantic>=2.14.4
 httpx>=0.29.0
-requests>=2.34.2
-respx>=0.23.1
-responses>=0.26.3
 

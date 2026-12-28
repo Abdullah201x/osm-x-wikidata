@@ -150,15 +150,17 @@ describe('HistoryManager Wikidata history', () => {
     expect(document.getElementById('history-kpi-single').innerText).toBe('2');
   });
 
-  it('clears the Wikidata history along with the OSM one', () => {
+  it('clears the Wikidata history along with the OSM one', async () => {
     const key = 'osm_wd_wikidata_edit_history';
     localStorage.setItem(key, '[{"qid":"Q1"}]');
     globalThis.i18n = (k) => k;
     globalThis.confirm = () => true;
+    globalThis.ConfirmDialog = { ask: async () => true };
     let left = 'not called';
     OsmAuth.clearChangesetHistory = () => { left = localStorage.getItem(key); };
     HistoryManager.init();
     document.getElementById('btn-history-clear').click();
+    await Promise.resolve();
     expect(left).toBeNull();
   });
 });

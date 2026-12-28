@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Old GitHub Pages URL -> wikidata.saudiosm.org -->
-  <script src="js/pages_redirect.js?v=27"></script>
+  <script src="js/pages_redirect.js?v=28"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ربط أوبن ستريت ماب وويكي بيانات لدول الخليج</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%2374452a%22/><rect x=%225%22 y=%225%22 width=%2254%22 height=%2254%22 rx=%2210%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223%22/><path d=%22M20 32h24%22 stroke=%22%23fff%22 stroke-width=%225%22/><circle cx=%2220%22 cy=%2232%22 r=%228%22 fill=%22%23fff%22/><circle cx=%2244%22 cy=%2232%22 r=%228%22 fill=%22%23fff%22/></svg>" />
   <meta name="theme-color" content="#74452a" />
   
   <!-- Leaflet & MarkerCluster CSS (Self-Hosted) -->
-  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=27" />
-  <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.css?v=27" />
-  <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.Default.css?v=27" />
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=28" />
+  <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.css?v=28" />
+  <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.Default.css?v=28" />
   
   <!-- signs.css is copied unchanged from the saudiosm.org repository -->
-  <link rel="stylesheet" href="css/signs.css?v=27" />
-  <link rel="stylesheet" href="css/style.css?v=27" />
+  <link rel="stylesheet" href="css/signs.css?v=28" />
+  <link rel="stylesheet" href="css/style.css?v=28" />
 </head>
 <body>
   <!-- Icon sprite: one stroke family (24px grid, 2px stroke, currentColor). Use via <svg class="icon"><use href="#i-NAME"/></svg>. -->
@@ -672,32 +672,49 @@
   </div>
 
   <!-- Notifications (js/notify.js): replaces alert(); errors persist, others auto-dismiss -->
+  <div id="confirm-modal" class="modal-overlay" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message">
+    <div class="modal-card confirm-modal-card">
+      <div class="modal-header">
+        <h2 id="confirm-modal-title" data-i18n="confirmTitle">تأكيد</h2>
+        <button type="button" id="btn-close-confirm-modal" class="modal-close-btn" aria-label="إغلاق" data-i18n-aria="attrClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message" class="confirm-modal-message"></p>
+        <div class="confirm-modal-actions">
+          <button type="button" id="btn-confirm-modal-cancel" class="btn" data-i18n="btnCancel">إلغاء</button>
+          <button type="button" id="btn-confirm-modal-ok" class="btn btn-primary" data-i18n="confirmContinue">متابعة</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-region" class="toast-region"></div>
 
   <!-- Leaflet & MarkerCluster JS (Self-Hosted) -->
-  <script src="vendor/leaflet/leaflet.js?v=27"></script>
-  <script src="vendor/markercluster/leaflet.markercluster.js?v=27"></script>
+  <script src="vendor/leaflet/leaflet.js?v=28"></script>
+  <script src="vendor/markercluster/leaflet.markercluster.js?v=28"></script>
 
   <!-- Application Modules -->
-  <script src="js/translations.js?v=27"></script>
-  <script src="js/arabic_utils.js?v=27"></script>
-  <script src="js/tag_generator.js?v=27"></script>
-  <script src="js/wikidata_labels.js?v=27"></script>
-  <script src="js/tools.js?v=27"></script>
-  <script src="js/notify.js?v=27"></script>
-  <script src="js/osm_oauth.js?v=27"></script>
-  <script src="js/import_access.js?v=27"></script>
-  <script src="js/wikidata_auth.js?v=27"></script>
-  <script src="js/wikidata_edit.js?v=27"></script>
-  <script src="js/live_verify.js?v=27"></script>
-  <script src="js/batch_manager.js?v=27"></script>
-  <script src="js/history_manager.js?v=27"></script>
-  <script src="js/map.js?v=27"></script>
-  <script src="js/tag_repair_dialog.js?v=27"></script>
-  <script src="js/progress_chart.js?v=27"></script>
-  <script src="js/reverse_reasons.js?v=27"></script>
-  <script src="js/modal_a11y.js?v=27"></script>
-  <script src="js/app.js?v=27"></script>
+  <script src="js/translations.js?v=28"></script>
+  <script src="js/arabic_utils.js?v=28"></script>
+  <script src="js/tag_generator.js?v=28"></script>
+  <script src="js/wikidata_labels.js?v=28"></script>
+  <script src="js/tools.js?v=28"></script>
+  <script src="js/notify.js?v=28"></script>
+  <script src="js/confirm_dialog.js?v=28"></script>
+  <script src="js/osm_oauth.js?v=28"></script>
+  <script src="js/import_access.js?v=28"></script>
+  <script src="js/wikidata_auth.js?v=28"></script>
+  <script src="js/wikidata_edit.js?v=28"></script>
+  <script src="js/live_verify.js?v=28"></script>
+  <script src="js/batch_manager.js?v=28"></script>
+  <script src="js/history_manager.js?v=28"></script>
+  <script src="js/map.js?v=28"></script>
+  <script src="js/tag_repair_dialog.js?v=28"></script>
+  <script src="js/progress_chart.js?v=28"></script>
+  <script src="js/reverse_reasons.js?v=28"></script>
+  <script src="js/modal_a11y.js?v=28"></script>
+  <script src="js/app.js?v=28"></script>
 
 </body>
 </html>

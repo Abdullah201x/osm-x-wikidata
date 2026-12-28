@@ -738,7 +738,11 @@ function selectReverseItem(item, marker = null, skipFly = false) {
   if (wdClaimBtn && item.suggested_fix) {
     wdClaimBtn.addEventListener("click", async () => {
       if (typeof WikidataAuth === "undefined" || !WikidataAuth.isAuthenticated()) {
-        const wantLogin = confirm(i18n("wdLoginPrompt"));
+        const wantLogin = await ConfirmDialog.ask({
+          title: i18n("loginWd"),
+          message: i18n("wdLoginPrompt"),
+          confirmLabel: i18n("confirmLogin"),
+        });
         if (wantLogin && typeof WikidataAuth !== "undefined") {
           WikidataAuth.startLogin();
         }
@@ -1713,11 +1717,15 @@ function selectItem(item, marker = null, skipFly = false) {
 /**
  * Opens the Single Link Confirmation & Improved Comment review modal.
  */
-window.openSingleLinkModal = function(osmRef, qid, featureName, callback) {
+window.openSingleLinkModal = async function(osmRef, qid, featureName, callback) {
   const t = TRANSLATIONS[currentLang];
 
   if (!OsmAuth.isLoggedIn()) {
-    const doLogin = confirm(`${t.needLoginToLink}\n\n${i18n("loginOsmNowPrompt")}`);
+    const doLogin = await ConfirmDialog.ask({
+      title: i18n("loginOsm"),
+      message: `${t.needLoginToLink}\n\n${i18n("loginOsmNowPrompt")}`,
+      confirmLabel: i18n("confirmLogin"),
+    });
     if (doLogin) {
       OsmAuth.startLogin();
     }
@@ -2553,9 +2561,13 @@ function copyLinkButtonHtml(t) {
   return `<button type="button" id="btn-copy-item-link" class="btn-copy-link" title="${label}" aria-label="${label}">${icon("link")}</button>`;
 }
 
-function ensureWikidataLogin() {
+async function ensureWikidataLogin() {
   if (typeof WikidataAuth !== "undefined" && WikidataAuth.isAuthenticated()) return true;
-  const wantLogin = confirm(i18n("wdLoginPrompt"));
+  const wantLogin = await ConfirmDialog.ask({
+    title: i18n("loginWd"),
+    message: i18n("wdLoginPrompt"),
+    confirmLabel: i18n("confirmLogin"),
+  });
   if (wantLogin && typeof WikidataAuth !== "undefined") {
     WikidataAuth.startLogin();
   }
@@ -2625,7 +2637,7 @@ function renderWikidataEnrichCard(container, opts) {
 
   container.querySelectorAll(".wd-btn-add-ref").forEach(btn => {
     btn.addEventListener("click", async () => {
-      if (!ensureWikidataLogin()) return;
+      if (!(await ensureWikidataLogin())) return;
       const u = unref[Number(btn.dataset.idx)];
       btn.disabled = true;
       btn.textContent = i18n("wdAdding");
@@ -2648,7 +2660,7 @@ function renderWikidataEnrichCard(container, opts) {
   const p625Btn = container.querySelector("#wd-btn-add-p625");
   if (p625Btn) {
     p625Btn.addEventListener("click", async () => {
-      if (!ensureWikidataLogin()) return;
+      if (!(await ensureWikidataLogin())) return;
       p625Btn.disabled = true;
       p625Btn.textContent = i18n("wdAdding");
       try {
@@ -2694,7 +2706,7 @@ function renderWikidataEnrichCard(container, opts) {
           `).join("");
           p131Results.querySelectorAll(".wd-btn-pick-p131").forEach(pickBtn => {
             pickBtn.addEventListener("click", async () => {
-              if (!ensureWikidataLogin()) return;
+              if (!(await ensureWikidataLogin())) return;
               const p131Qid = pickBtn.dataset.p131;
               pickBtn.disabled = true;
               pickBtn.textContent = i18n("wdAdding");

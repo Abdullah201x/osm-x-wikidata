@@ -26,6 +26,7 @@ Object.assign(globalThis, {
   WikidataAuth: { isAuthenticated: () => true, getUser: () => null },
   WikidataEdit: { isReverseResolved: (k) => resolved.has(k), getBatchId: () => 'b' },
   TagRepairDialog: {},
+  ConfirmDialog: { ask: async () => true },
 });
 
 const { app } = loadScript('app.js', ['app'], `

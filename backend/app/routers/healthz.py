@@ -33,8 +33,8 @@ def healthz():
 @limiter.exempt
 def freshness(request: Request):
     """
-    Returns 200 when dataset is fresh, 503 when older than MAX_DATASET_AGE_HOURS (default 216h / 9d),
-    alerting external monitors if the weekly GitHub Action pipeline fails silently.
+    Returns 200 when dataset is fresh, 503 when older than MAX_DATASET_AGE_HOURS (default 50h),
+    alerting external monitors if the daily GitHub Action pipeline fails silently.
     """
     store = getattr(request.app.state, "store", None)
     if not store or not store.summary:

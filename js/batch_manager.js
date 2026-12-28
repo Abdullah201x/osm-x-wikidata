@@ -249,7 +249,11 @@ const BatchManager = {
     const t = TRANSLATIONS[window.currentLang || "ar"];
 
     if (!OsmAuth.isLoggedIn()) {
-      const doLogin = confirm(`${t.needLoginToLink}\n\n${i18n("loginOsmNowPrompt")}`);
+      const doLogin = await ConfirmDialog.ask({
+        title: i18n("loginOsm"),
+        message: `${t.needLoginToLink}\n\n${i18n("loginOsmNowPrompt")}`,
+        confirmLabel: i18n("confirmLogin"),
+      });
       if (doLogin) {
         OsmAuth.startLogin();
       }
@@ -268,7 +272,11 @@ const BatchManager = {
       confirmMsg += `\n\n${i18n("batchCapNote", { cap: this.BATCH_CAP, rest: staged.length - items.length })}`;
     }
 
-    if (!confirm(confirmMsg)) return;
+    if (!(await ConfirmDialog.ask({
+      title: i18n("confirmTitle"),
+      message: confirmMsg,
+      confirmLabel: i18n("confirmContinue"),
+    }))) return;
 
     // Show Progress Box
     const progressBox = document.getElementById("batch-progress-box");
@@ -396,9 +404,14 @@ const BatchManager = {
 
     const clearAllBtn = document.getElementById("btn-batch-clear-all");
     if (clearAllBtn) {
-      clearAllBtn.onclick = () => {
-        const msg = i18n("confirmClearBatch");
-        if (confirm(msg)) {
+      clearAllBtn.onclick = async () => {
+        const ok = await ConfirmDialog.ask({
+          title: i18n("btnClearBatch"),
+          message: i18n("confirmClearBatch"),
+          confirmLabel: i18n("confirmClear"),
+          danger: true,
+        });
+        if (ok) {
           this.clear();
           this.renderModalContent();
           // In reverse mode selectedItem is a reverse finding, which selectItem() cannot render.

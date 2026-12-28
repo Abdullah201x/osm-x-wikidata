@@ -10,6 +10,7 @@ Concise index of where things live. Check here before searching the repository.
 
 ## Backend (`backend/app/`)
 - `config.py` - Environment config, CORS origins, `OSMWD_IMPORT_ALLOWLIST`
+- `arabic.py` - Lightweight Arabic search normalization for Reverse QA
 - `store.py` - In-memory dataset store with atomic reload
 - `limiter.py`, `body_limit.py` - SlowAPI rate limiting & 16 KB body limit middleware
 - `routers/healthz.py` - `/api/healthz` and `/api/healthz/freshness`
@@ -46,7 +47,7 @@ Concise index of where things live. Check here before searching the repository.
 - `js/batch_manager.js`, `js/history_manager.js` - Staging queue & activity history export
 - `js/live_verify.js`, `js/tag_generator.js`, `js/tag_repair_dialog.js`, `js/tools.js` - Verifier, tag presets, repair dialog, JOSM/iD/QuickStatements
 - `js/reverse_reasons.js` - Arabic wording for the pipeline's Reverse QA reasons (keep in step with `reverse_matcher.py`)
-- `js/modal_a11y.js`, `js/notify.js`, `js/progress_chart.js` - Modals, notifications, progress chart
+- `js/modal_a11y.js`, `js/confirm_dialog.js`, `js/notify.js`, `js/progress_chart.js` - Modals, confirmation dialog, notifications, progress chart
 
 ## Tests & Tooling
 - `tests/test_*.py`, `tests/conftest.py` - Python unit & API integration tests

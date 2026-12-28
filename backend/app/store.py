@@ -10,6 +10,7 @@ import logging
 import time
 from typing import Dict, List, Any, Optional
 
+from app.arabic import normalize_arabic_search
 from app.config import DATA_DIR
 
 logger = logging.getLogger(__name__)
@@ -18,14 +19,16 @@ KNOWN_KINDS = frozenset({"missing_backlink", "broken_osm_tag", "conflict", "revi
 
 
 def _search_corpus(it: Dict[str, Any]) -> str:
-    """Lowercased text matched by the `q` search: QID, OSM id and every name field."""
+    """Lowercased + Arabic-normalized text matched by the `q` search: QID, OSM id and every name field."""
     osm_info = it.get("osm") or {}
     wd_info = it.get("wikidata") or {}
-    return (
+    raw = (
         f"{it.get('qid', '')} {it.get('osm_id', '')} "
         f"{osm_info.get('name', '')} {osm_info.get('name_ar', '')} {osm_info.get('name_en', '')} "
         f"{wd_info.get('name_ar', '')} {wd_info.get('name_en', '')}"
     ).lower()
+    norm = normalize_arabic_search(raw)
+    return f"{raw}\n{norm}" if norm and norm != raw else raw
 
 class DatasetStore:
     def __init__(self, data_dir: str = DATA_DIR):
@@ -113,6 +116,7 @@ class DatasetStore:
         filtered = []
 
         q_clean = (search_query or "").strip().lower()
+        q_norm = normalize_arabic_search(q_clean) if q_clean else ""
         kinds_set = set(k.strip() for k in kinds) if kinds else None
 
         for it in all_items:
@@ -128,12 +132,12 @@ class DatasetStore:
             if min_confidence is not None and it.get("confidence", 0.0) < min_confidence:
                 continue
 
-            # 4. Text search (matches QID, OSM ID, Arabic/English name)
+            # 4. Text search (matches QID, OSM ID, Arabic/English name, Arabic-normalized)
             if q_clean:
                 text = corpus.get(id(it))
                 if text is None:  # a reload swapped the corpus after we picked the dataset
                     text = _search_corpus(it)
-                if q_clean not in text:
+                if q_clean not in text and (not q_norm or q_norm not in text):
                     continue
 
             # 5. Bounding box filter [minLon, minLat, maxLon, maxLat]

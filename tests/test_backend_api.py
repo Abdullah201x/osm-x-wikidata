@@ -422,3 +422,79 @@ def test_resolve_data_dir_hierarchy(tmp_path, monkeypatch):
     resolved = resolve_data_dir()
     assert os.path.isdir(resolved)
     assert os.path.exists(os.path.join(resolved, "summary.json"))
+
+
+def test_reverse_arabic_normalized_search():
+    from app.store import DatasetStore, _search_corpus
+
+    items = [
+        {
+            "qid": "Q101",
+            "osm_id": 1,
+            "kind": "missing_backlink",
+            "osm": {"name": "مَكَّة المكرمة", "name_ar": "مَكَّة المكرمة", "name_en": "Makkah"},
+            "wikidata": {"name_ar": "مكة", "name_en": "Mecca"},
+        },
+        {
+            "qid": "Q102",
+            "osm_id": 2,
+            "kind": "missing_backlink",
+            "osm": {"name": "مسجد الملك فهد", "name_ar": "مسجد الملك فهد", "name_en": "King Fahd Mosque"},
+            "wikidata": {"name_ar": "مسجد الملك فهد", "name_en": "King Fahd Mosque"},
+        },
+        {
+            "qid": "Q103",
+            "osm_id": 3,
+            "kind": "missing_backlink",
+            "osm": {"name": "مدرسة إبراهيم بن علي", "name_ar": "مدرسة إبراهيم بن علي", "name_en": "Ibrahim School"},
+            "wikidata": {"name_ar": "مدرسة إبراهيم بن علي", "name_en": "Ibrahim School"},
+        },
+    ]
+    store = DatasetStore.__new__(DatasetStore)
+    store.maybe_reload = lambda: None
+    store.reverse_datasets = {"sa": {"counts": {"total_tagged": 3}, "items": items}}
+    store._corpus = {id(it): _search_corpus(it) for it in items}
+
+    # Taa marbuta & tashkeel normalization: "مكه" matches "مَكَّة"
+    assert [it["qid"] for it in store.query_reverse("sa", search_query="مكه")["items"]] == ["Q101"]
+    # Mosque synonym: "جامع" matches "مسجد"
+    assert [it["qid"] for it in store.query_reverse("sa", search_query="جامع الملك فهد")["items"]] == ["Q102"]
+    # Alef normalization: "ابراهيم" matches "إبراهيم"
+    assert [it["qid"] for it in store.query_reverse("sa", search_query="ابراهيم")["items"]] == ["Q103"]
+
+
+def test_verify_concurrent_osm_error_and_rate_limit(client):
+    verify_mod._CACHE.clear()
+    seen_urls = []
+
+    def handler_osm_error(req):
+        seen_urls.append(str(req.url))
+        if "wikidata.org" in req.url.host:
+            return httpx.Response(200, json=_wd_entity("Q851001"))
+        raise httpx.ConnectError("OSM down")
+
+    _install_mock_upstream(client, handler_osm_error)
+    r = client.get("/api/v1/verify/Q851001?osm_type=node&osm_id=42", headers={"X-Real-IP": "198.51.100.210"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["wikidata"]["exists"] is True
+    assert "error" in data["osm"]
+    assert any("wikidata.org" in u for u in seen_urls)
+    assert any("openstreetmap.org" in u for u in seen_urls)
+
+    # Ensure transient OSM failure was NOT cached and 429 propagates cleanly
+    def handler_osm_429(req):
+        if "wikidata.org" in req.url.host:
+            return httpx.Response(200, json=_wd_entity("Q851001"))
+        return httpx.Response(429, headers={"Retry-After": "12"})
+
+    _install_mock_upstream(client, handler_osm_429)
+    r2 = client.get("/api/v1/verify/Q851001?osm_type=node&osm_id=42", headers={"X-Real-IP": "198.51.100.211"})
+    assert r2.status_code == 503
+    assert r2.headers.get("Retry-After") == "12"
+
+
+def test_freshness_default_max_age_is_50_hours():
+    from app.config import MAX_DATASET_AGE_HOURS
+    assert MAX_DATASET_AGE_HOURS == 50.0
+

@@ -54,7 +54,7 @@ input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 0; accen
 #shortcuts-modal, #about-modal, #image-lightbox-modal, #note-modal, #single-link-modal,
 #batch-modal, #batch-modal-empty, #batch-progress-box, #history-page-modal,
 #history-empty-state, #loading-indicator, #live-verify-result, #tag-repair-modal,
-.stat-sub-inview { display: none; }
+#confirm-modal, .stat-sub-inview { display: none; }
 
 /* Icons: one stroke family from the sprite in index.html. */
 .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
@@ -82,6 +82,11 @@ input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 0; accen
 .btn-in-batch, .btn-cand-in-batch { background: var(--ink); color: #fff; }
 .btn:is(.btn-in-batch, .btn-cand-in-batch):hover { background: var(--road); }
 .btn-danger-action { border-color: var(--stop); color: var(--stop); }
+.btn-danger { background: var(--stop); border-color: var(--stop); color: #fff; }
+.btn-danger:hover { filter: brightness(0.92); }
+.confirm-modal-card { max-width: 460px; }
+.confirm-modal-message { white-space: pre-line; margin: 0 0 18px; line-height: 1.55; font-size: 14px; }
+.confirm-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .icon-btn, .btn-copy-link, .btn-close-modal, .toast-close, .btn-remove-batch-item {
   display: inline-grid;
