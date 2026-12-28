@@ -2,8 +2,9 @@ name: Update OSM x Wikidata Datasets
 
 on:
   schedule:
-    # Daily at 04:00 UTC (Geofabrik's GCC extract is rebuilt daily; WDQS gets the same 6 queries per day)
-    - cron: '0 4 * * *'
+    # Daily (Geofabrik's GCC extract is rebuilt daily; WDQS gets the same 6 queries per day)
+    # Off the hour: GitHub delays runs scheduled at :00 the most (this one started 7-9 hours late).
+    - cron: '23 3 * * *'
   workflow_dispatch:
     inputs:
       retrain:

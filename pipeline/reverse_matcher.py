@@ -40,6 +40,33 @@ BRAND_OPERATOR_CLASSES = {
     "Q41298",     # magazine / media brand
 }
 
+# Where a company item is the brand on the sign, and where it is who runs the site. A company item on
+# anything else (offices, districts, plain buildings) may be the right link, so a person decides.
+BRAND_TAGS = {
+    "shop": None,
+    "amenity": {
+        "atm", "bank", "bureau_de_change", "cafe", "car_rental", "car_wash", "charging_station", "cinema",
+        "fast_food", "fuel", "ice_cream", "money_transfer", "pharmacy", "restaurant",
+    },
+    "tourism": {"apartment", "hotel", "motel"},
+    "leisure": {"fitness_centre"},
+}
+OPERATOR_TAGS = {
+    "man_made": None,
+    "power": None,
+    "landuse": {"industrial"},
+    "amenity": {"parking", "post_box", "post_depot", "post_office", "shelter"},
+}
+
+# Wikimedia's own pages and bare names: never what an OSM element is. The other NON_MAPPABLE_P31 classes are
+# events, which a battlefield or memorial may rightly link to.
+NEVER_LINKABLE_P31 = {
+    "Q4167410",   # disambiguation page
+    "Q13406463",  # list article
+    "Q4167836",   # category
+    "Q101352",    # family name
+}
+
 # Incompatible physical domains for class_conflict detection
 DOMAIN_CONFLICTS = {
     "highway": {"Q16970", "Q32815", "Q16917", "Q3914"}, # road tagged as mosque, church, hospital, school
@@ -563,19 +590,10 @@ class ReverseAnalyzer:
                 o for o in grp if o["osm_type"] == 'r' and o["tags"].get("boundary") == "administrative"
             ]
             owner = admin_rels[0] if len(admin_rels) == 1 else None
-            misplaced = set()
-            if owner and owner in located:
-                owner_name = normalize_arabic(owner.get("name") or "")
-                misplaced = {
-                    f"{o['osm_type']}{o['osm_id']}" for o in located
-                    if self._distance_m(owner, o) > 500
-                    and not (owner_name and normalize_arabic(o.get("name") or "") == owner_name)
-                }
             multi_info[q] = {
                 "bucket": "parent_admin_pollution" if distant else "shared_qid",
                 "canonical_osm": f"r{owner['osm_id']}" if owner else None,
-                "count": len(grp),
-                "misplaced": misplaced
+                "count": len(grp)
             }
 
         return multi_info
@@ -689,14 +707,8 @@ class ReverseAnalyzer:
                 "kind": "broken_osm_tag",
                 "subkind": "wrong_wikidata_key",
                 "confidence": 0.98,
-                "reasons": ["Entity is a human (Q5); physical object should link via name:etymology:wikidata or subject:wikidata"],
-                "suggested_fix": {
-                    "target": "osm",
-                    "action": "migrate_tag",
-                    "from_tag": "wikidata",
-                    "to_tag": "name:etymology:wikidata",
-                    "value": raw_qid
-                },
+                "reasons": ["Entity is a human (Q5); physical object should link via name:etymology:wikidata, subject:wikidata or buried:wikidata"],
+                "suggested_fix": self._migrate_fix(self._human_key(obj), raw_qid),
                 "osm": self._format_osm_summary(obj),
                 "wikidata": self._format_wd_summary(wd_entity)
             })
@@ -709,21 +721,16 @@ class ReverseAnalyzer:
             and not any(c in P31_ONTOLOGY for c in p31_list)
         )
         if is_brand_class:
+            company_key = self._company_key(obj)
             findings.append({
                 "osm_type": otype,
                 "osm_id": oid,
                 "qid": raw_qid,
                 "kind": "broken_osm_tag",
                 "subkind": "wrong_wikidata_key",
-                "confidence": 0.95,
+                "confidence": 0.95 if company_key else 0.60,
                 "reasons": ["Entity is a brand/chain class; branch POI should use brand:wikidata or operator:wikidata"],
-                "suggested_fix": {
-                    "target": "osm",
-                    "action": "migrate_tag",
-                    "from_tag": "wikidata",
-                    "to_tag": "brand:wikidata",
-                    "value": raw_qid
-                },
+                "suggested_fix": self._migrate_fix(company_key, raw_qid) if company_key else self._review_fix(raw_qid),
                 "osm": self._format_osm_summary(obj),
                 "wikidata": self._format_wd_summary(wd_entity)
             })
@@ -739,13 +746,7 @@ class ReverseAnalyzer:
                 "subkind": "wrong_wikidata_key",
                 "confidence": 0.95,
                 "reasons": ["Entity is a biological taxon (Q16521); use species:wikidata instead of wikidata"],
-                "suggested_fix": {
-                    "target": "osm",
-                    "action": "migrate_tag",
-                    "from_tag": "wikidata",
-                    "to_tag": "species:wikidata",
-                    "value": raw_qid
-                },
+                "suggested_fix": self._migrate_fix("species:wikidata", raw_qid),
                 "osm": self._format_osm_summary(obj),
                 "wikidata": self._format_wd_summary(wd_entity)
             })
@@ -753,20 +754,23 @@ class ReverseAnalyzer:
 
         # Check non_entity_or_non_physical (disambiguation Q4167410, events, lists)
         if any(c in NON_MAPPABLE_P31 for c in p31_list):
+            removable = any(c in NEVER_LINKABLE_P31 for c in p31_list)
+            if not removable and obj["tags"].get("historic") == "battlefield":
+                return findings  # a battlefield links to its battle
             findings.append({
                 "osm_type": otype,
                 "osm_id": oid,
                 "qid": raw_qid,
                 "kind": "broken_osm_tag",
                 "subkind": "non_entity_or_non_physical",
-                "confidence": 0.95,
+                "confidence": 0.95 if removable else 0.60,
                 "reasons": ["Entity is a non-physical class (disambiguation page, event, list, or category)"],
                 "suggested_fix": {
                     "target": "osm",
                     "action": "remove_tag",
                     "tag": "wikidata",
                     "value": ""
-                },
+                } if removable else self._review_fix(raw_qid),
                 "osm": self._format_osm_summary(obj),
                 "wikidata": self._format_wd_summary(wd_entity)
             })
@@ -867,13 +871,7 @@ class ReverseAnalyzer:
                     "subkind": "parent_admin_pollution",
                     "confidence": 0.85,
                     "reasons": [f"QID is shared by {multi_info['count']} separate, distant OSM objects (likely a parent governorate/region QID mis-tagged on child features)"],
-                    "suggested_fix": {
-                        "target": "osm",
-                        "action": "migrate_tag",
-                        "from_tag": "wikidata",
-                        "to_tag": "is_in:wikidata",
-                        "value": raw_qid
-                    } if f"{otype}{oid}" in multi_info["misplaced"] else self._review_fix(raw_qid),
+                    "suggested_fix": self._review_fix(raw_qid),
                     "osm": self._format_osm_summary(obj),
                     "wikidata": self._format_wd_summary(wd_entity)
                 })
@@ -1010,6 +1008,30 @@ class ReverseAnalyzer:
             reasons.append("Class matches recognized GCC ontology")
 
         return min(max(round(score, 2), 0.0), 1.0), reasons, dist_m
+
+    @staticmethod
+    def _human_key(obj: Dict[str, Any]) -> str:
+        """The key that links this element to a person: who lies there, who it shows, or who it is named after."""
+        tags = obj["tags"]
+        if tags.get("historic") == "tomb" or tags.get("cemetery") == "grave" or "tomb" in tags:
+            return "buried:wikidata"
+        if tags.get("historic") in {"memorial", "monument"} or tags.get("tourism") == "artwork":
+            return "subject:wikidata"
+        return "name:etymology:wikidata"
+
+    @staticmethod
+    def _company_key(obj: Dict[str, Any]) -> Optional[str]:
+        """The key that links this element to a company, or None when a person has to decide."""
+        for key, table in (("brand:wikidata", BRAND_TAGS), ("operator:wikidata", OPERATOR_TAGS)):
+            if obj["main_key"] in table:
+                values = table[obj["main_key"]]
+                if values is None or obj["main_val"] in values:
+                    return key
+        return None
+
+    @staticmethod
+    def _migrate_fix(to_tag: str, qid: str) -> Dict[str, Any]:
+        return {"target": "osm", "action": "migrate_tag", "from_tag": "wikidata", "to_tag": to_tag, "value": qid}
 
     @staticmethod
     def _review_fix(qid: str) -> Dict[str, Any]:

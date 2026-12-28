@@ -13,6 +13,7 @@ const ReverseReasons = (() => {
     [/^Wikidata entity (\S+) does not exist or has been deleted$/, "عنصر ويكي بيانات $1 غير موجود أو محذوف"],
     [/^Wikidata entity (\S+) redirects to (\S+)$/, "عنصر ويكي بيانات $1 محوَّل إلى $2"],
     [/^Entity is a human \(Q5\); physical object should link via name:etymology:wikidata or subject:wikidata$/, "العنصر شخص (Q5)؛ يُربط المعلم به عبر name:etymology:wikidata أو subject:wikidata"],
+    [/^Entity is a human \(Q5\); physical object should link via name:etymology:wikidata, subject:wikidata or buried:wikidata$/, "العنصر شخص (Q5)؛ يُربط المعلم به عبر name:etymology:wikidata أو subject:wikidata أو buried:wikidata"],
     [/^Entity is a brand\/chain class; branch POI should use brand:wikidata or operator:wikidata$/, "العنصر علامة تجارية أو سلسلة؛ يُستخدم للفرع brand:wikidata أو operator:wikidata"],
     [/^Entity is a biological taxon \(Q16521\); use species:wikidata instead of wikidata$/, "العنصر نوع من الكائنات الحية (Q16521)؛ استخدم species:wikidata بدلاً من wikidata"],
     [/^Entity is a non-physical class \(disambiguation page, event, list, or category\)$/, "العنصر ليس معلماً على الأرض (صفحة توضيح أو حدث أو قائمة أو تصنيف)"],
