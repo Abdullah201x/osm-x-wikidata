@@ -17,6 +17,7 @@ loadScript('live_verify.js', ['LiveVerifier']);
 loadScript('batch_manager.js', ['BatchManager']);
 loadScript('wikidata_labels.js', ['WikidataLabels']);
 loadScript('reverse_reasons.js', ['ReverseReasons']);
+loadScript('suggestion_feedback.js', ['SuggestionFeedback']);
 
 const resolved = new Set();
 Object.assign(globalThis, {
@@ -312,4 +313,98 @@ it('the photo preview is a named button that opens the lightbox', () => {
   expect(button.getAttribute('aria-label')).toContain('Place 1');
   button.click();
   expect($('#image-lightbox-modal').style.display).toBe('flex');
+});
+
+describe('marking a suggestion as wrong', () => {
+  const repair = (id = 1) => issue(id, { kind: 'conflict', suggested_fix: { target: 'osm', action: 'remove_tag', tag: 'wikidata' } });
+  const reasons = () => [...document.querySelectorAll('[data-wrong-reason]')].map((b) => b.dataset.wrongReason);
+  const reject = async (reason) => { $(`[data-wrong-reason="${reason}"]`).click(); await settle(); };
+  const sent = () => fetch.mock.calls.map(([url, init]) => [url, JSON.parse(init.body)]);
+
+  beforeEach(() => {
+    localStorage.setItem('osm_access_token', 'TOK');
+    globalThis.fetch = vi.fn(async () => jsonResponse({ status: 'saved' }));
+  });
+
+  it('sends the report, hides the finding, and undo brings it back', async () => {
+    app.reverse([repair(1), issue(2)]);
+    app.pick(0);
+    expect(reasons()).toEqual(['link_is_right', 'wrong_fix', 'other']);
+    await reject('link_is_right');
+
+    const report = { osm_type: 'n', osm_id: 1, qid: 'Q1', kind: 'conflict', reason: 'link_is_right' };
+    expect(sent()).toEqual([['/api/v1/feedback', { ...report, withdraw: false }]]);
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer TOK');
+    expect(app.shown.map((i) => i.osm_id)).toEqual([2]);
+    expect(app.selected).toBeNull();
+
+    $('.toast-action').click();
+    await settle();
+    expect(sent()[1][1]).toEqual({ ...report, withdraw: true });
+    expect(app.shown).toHaveLength(2);
+    expect(title()).toBe('Node 1');
+  });
+
+  it('a different fix for the same element is shown again', async () => {
+    app.reverse([repair(1)]);
+    app.pick(0);
+    await reject('wrong_fix');
+    app.reverse([repair(1)]);
+    expect(app.shown).toHaveLength(0);
+    app.reverse([osmFix({ action: 'migrate_tag', to_tag: 'buried:wikidata', value: 'Q1' })]);
+    expect(app.shown).toHaveLength(1);
+  });
+
+  it('a rejected candidate leaves the list and the upload batch', async () => {
+    app.forward([place(1), place(2)]);
+    BatchManager.add(app.shown[0], 'n1');
+    BatchManager.add(app.shown[1], 'n2');
+    app.pick(0);
+    expect(reasons()).toEqual(['not_same_place', 'other']);
+    await reject('not_same_place');
+    expect(sent()[0][1]).toMatchObject({ osm_type: 'n', osm_id: 1, qid: 'Q1', kind: 'candidate' });
+    expect(app.shown.map((i) => i[0])).toEqual([2]);
+    expect(BatchManager.getStagedItems().map((s) => s.qid)).toEqual(['Q2']);
+  });
+
+  it.each([[503, 'Could not save'], [401, 'session has expired'], [404, 'no longer in the current data']])(
+    'HTTP %i keeps the finding and says why', async (status, message) => {
+      globalThis.fetch = vi.fn(async () => jsonResponse({}, { status, ok: false }));
+      app.reverse([repair(1)]);
+      app.pick(0);
+      await reject('other');
+      expect(app.shown).toHaveLength(1);
+      expect(toasts()).toContain(message);
+      expect($('[data-wrong-reason="other"]').disabled).toBe(false);
+    });
+
+  it('a late answer leaves the item opened meanwhile alone', async () => {
+    const answer = deferred();
+    globalThis.fetch = vi.fn(() => answer.promise);
+    app.reverse([repair(1), issue(2)]);
+    app.pick(0);
+    $('[data-wrong-reason="other"]').click();
+    app.pick(1);
+    answer.resolve(jsonResponse({}));
+    await settle();
+    expect(title()).toBe('Node 2');
+    expect(app.shown).toHaveLength(1);
+  });
+
+  it('asks for a login first and sends nothing', async () => {
+    OsmAuth.isLoggedIn = () => false;
+    OsmAuth.startLogin = vi.fn();
+    app.reverse([repair(1)]);
+    app.pick(0);
+    await reject('other');
+    expect(OsmAuth.startLogin).toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('linked places and review-only findings have nothing to reject', () => {
+    app.forward([place(1, 2)]);
+    app.pick(0);
+    expect(reasons()).toEqual([]);
+    expect(SuggestionFeedback.suggestionOf(issue(1, { kind: 'review_gap' }))).toBeNull();
+  });
 });

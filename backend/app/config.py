@@ -40,6 +40,9 @@ IS_PRODUCTION = ENVIRONMENT == "production"
 # Git commit the image was built from (set by deploy.yml); the deploy check compares it.
 REVISION = os.environ.get("OSMWD_REVISION", "unknown")
 
+# SQLite file for "this suggestion is wrong" reports, on a persistent volume. Unset: reports are refused.
+FEEDBACK_DB = os.environ.get("OSMWD_FEEDBACK_DB", "")
+
 DOMAIN = os.environ.get("OSMWD_DOMAIN", "https://wikidata.saudiosm.org")
 
 ALLOWED_ORIGINS = [

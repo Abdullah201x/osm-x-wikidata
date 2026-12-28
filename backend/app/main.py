@@ -15,7 +15,7 @@ from app.body_limit import BodySizeLimitMiddleware
 from app.config import ALLOWED_ORIGINS, IS_PRODUCTION, USER_AGENT
 from app.limiter import limiter, get_real_client_ip  # noqa: F401 (re-exported)
 from app.store import DatasetStore
-from app.routers import reverse, verify, preview, healthz, me
+from app.routers import reverse, verify, preview, healthz, me, feedback
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -59,4 +59,5 @@ app.include_router(verify.router)
 app.include_router(preview.router)
 app.include_router(healthz.router)
 app.include_router(me.router)
+app.include_router(feedback.router)
 

@@ -59,9 +59,8 @@ def _bearer_token(request: Request) -> str:
     return token
 
 
-@router.get("/me")
-@limiter.limit("10/minute")
-async def me(request: Request):
+async def osm_identity(request: Request) -> Dict:
+    """{"uid", "display_name"} of the OSM user whose bearer token the request carries, or an HTTP error."""
     token = _bearer_token(request)
     key = hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -92,7 +91,13 @@ async def me(request: Request):
         except Exception:
             raise HTTPException(status_code=502, detail="Unexpected response from OpenStreetMap.")
         _cache_put(key, ident)
+    return ident
 
+
+@router.get("/me")
+@limiter.limit("10/minute")
+async def me(request: Request):
+    ident = await osm_identity(request)
     # The allowlist is evaluated per request (not cached) so a redeploy takes effect immediately.
     return JSONResponse(
         content={**ident, "can_import": ident["uid"] in get_import_allowlist()},

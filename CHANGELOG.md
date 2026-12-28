@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added: mark a suggestion as wrong (2026-12-29)
+- Reverse QA findings and link candidates have an "Is this suggestion wrong?" panel. A mapper logged in to OSM picks a reason; the report is saved and the suggestion leaves their list, with an undo. A rejected candidate also leaves the upload batch.
+- `POST /api/v1/feedback` stores one report per mapper and suggestion. `GET /api/v1/feedback` lists the totals without user ids. Reports live in SQLite on the new `osmwd-feedback` volume; without it the API answers 503 and the page says that nothing was saved.
+
 ### Fixed: wrong Reverse QA suggestions (2026-12-29)
 - Battlefields keep the link to their battle. The app suggested deleting it, because a battle is not a physical object. Other elements linked to an event go to manual review.
 - Elements that wrongly share a region's QID go to manual review. The app suggested moving it to `is_in:wikidata`, a key nobody uses in OSM.

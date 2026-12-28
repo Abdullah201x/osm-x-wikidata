@@ -3,7 +3,8 @@ FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8010 \
-    OSMWD_DATA_DIR=/app/data
+    OSMWD_DATA_DIR=/app/data \
+    OSMWD_FEEDBACK_DB=/app/feedback/feedback.db
 
 WORKDIR /app
 
@@ -17,7 +18,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
 COPY data/summary.json data/reverse_*.json ./data/
 
-RUN chown -R appuser:appuser /app
+# Mount point of the reports volume; a new named volume takes over this ownership
+RUN mkdir feedback && chown -R appuser:appuser /app
 
 USER appuser
 
