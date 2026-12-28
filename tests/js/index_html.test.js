@@ -32,6 +32,12 @@ describe('index.html', () => {
     expect(wrong.map((b) => b.outerHTML)).toEqual([]);
   });
 
+  it('never sends OAuth codes, selections or local visits to analytics', () => {
+    const { dataset, defer } = page.querySelector('script[data-website-id]');
+    expect(defer).toBe(true);
+    expect(dataset).toMatchObject({ excludeSearch: 'true', excludeHash: 'true', domains: 'wikidata.saudiosm.org' });
+  });
+
   it('loads reverse_reasons.js before app.js', () => {
     const files = [...page.querySelectorAll('script[src]')].map((s) => s.getAttribute('src').split('?')[0]);
     expect(files.indexOf('js/reverse_reasons.js')).toBeGreaterThan(-1);

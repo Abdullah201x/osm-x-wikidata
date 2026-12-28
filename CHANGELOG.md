@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added (2026-12-29)
+- Page views are counted with the self-hosted Umami. The URL query and hash are never sent, because they carry OAuth codes and the selected place.
+
 ### Fixed (2026-12-29)
 - The deploy check now waits for the deployed commit itself (`/revision.txt` and `revision` in `/api/healthz`). It compared only `index.html`, so data refreshes and backend changes passed before the new containers were live.
 - Python dependencies are locked (`requirements.in` compiled to `requirements.txt`), and scikit-learn is pinned to the version that trained the matcher model.

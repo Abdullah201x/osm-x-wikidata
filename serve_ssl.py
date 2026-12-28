@@ -109,6 +109,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header('Content-Length', '0')
             self.end_headers()
+        elif path == '/stats/script.js':
+            # Production proxies this to Umami; an empty script keeps local runs out of the statistics.
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/javascript')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
         elif path.startswith('/api/'):
             self._proxy_api()
         else:

@@ -25,6 +25,9 @@ Only the latest version deployed on the `main` branch is actively supported with
    - Restrictive connect-src allowing only approved OSM, Wikimedia, and local JOSM origins.
    - `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, and `Permissions-Policy` headers.
 
+4. **Analytics:**
+   - Page views go to a self-hosted Umami through the same-origin `/stats/` proxy, without cookies. The tracker drops the URL query and hash, so OAuth codes and the selected place are never sent.
+
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability in this project:
