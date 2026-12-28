@@ -23,6 +23,10 @@ USER appuser
 
 COPY backend/healthcheck.sh /app/healthcheck.sh
 
+# Last layers, so a new commit does not invalidate the cached ones above
+ARG REVISION=unknown
+ENV OSMWD_REVISION=$REVISION
+
 EXPOSE 8010
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \

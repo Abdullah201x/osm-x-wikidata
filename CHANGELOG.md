@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed (2026-12-29)
+- The deploy check now waits for the deployed commit itself (`/revision.txt` and `revision` in `/api/healthz`). It compared only `index.html`, so data refreshes and backend changes passed before the new containers were live.
+- Python dependencies are locked (`requirements.in` compiled to `requirements.txt`), and scikit-learn is pinned to the version that trained the matcher model.
+- The daily data update replays its commit when `main` moved during the run instead of failing, and stops after 60 minutes.
+- The data age is marked as stale after 50 hours, the same limit the API uses. The high-confidence back-link count is translated.
+
 ### Improved (2026-12-28)
 - Replaced all 7 native `window.confirm()` prompts with an accessible, XSS-safe in-app `ConfirmDialog` (`role="alertdialog"`, `Escape` closes only the dialog without dismissing modals beneath it, `.btn-danger` styling for destructive actions).
 - Added Arabic-normalized search to the Reverse QA backend (`backend/app/arabic.py`): queries now match across tashkeel, Alef variants, `ة`/`ه`, `ى`/`ي`, `جامع`/`مسجد`, and `مشفى`/`مستشفى`.

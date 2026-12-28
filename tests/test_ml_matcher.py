@@ -164,3 +164,14 @@ def test_match_evidence_and_tie_break():
     assert match_evidence(item, cafe, 0)["type"] == -1
     assert match_evidence(item, mosque, 0)["en"] == 100
     assert find_ml_candidate(Tied(), item, [cafe, mosque])[0] == mosque
+
+
+def test_locked_sklearn_is_the_version_that_trained_the_model():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    model = (root / "pipeline" / "ml_matcher_model.joblib").read_bytes()
+    trained = {v.decode() for v in re.findall(rb"_sklearn_version\x94\x8c.(\d+\.\d+[\w.]*)\x94", model, re.DOTALL)}
+    locked = re.search(r"^scikit-learn==(\S+)", (root / "requirements.txt").read_text(encoding="utf-8"), re.MULTILINE)
+    assert trained == {locked.group(1)}, "retrain the matcher when changing scikit-learn"

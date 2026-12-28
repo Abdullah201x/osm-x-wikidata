@@ -2,6 +2,7 @@
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -86,3 +87,70 @@ def test_ci_for_the_newest_code_commit_deploys(run_gate):
 
 def test_manual_dispatch_always_deploys(run_gate):
     assert run_gate("workflow_dispatch", green=0)
+
+
+def _step(jobs, job, name):
+    return next(s for s in jobs[job]["steps"] if s.get("name") == name)
+
+
+@pytest.mark.skipif(NO_BASH, reason="needs a native bash")
+@pytest.mark.parametrize("web, api, live", [
+    ("new", "new", True),
+    ("old", "new", False),
+    ("new", "old", False),
+    ("", "new", False),
+])
+def test_verify_live_passes_only_when_both_images_serve_the_commit(tmp_path, web, api, live):
+    script = """
+sleep() { :; }
+python3() { "$PY" "$@"; }
+curl() {
+  case "${@: -1}" in
+    */revision.txt) [ -n "$WEB" ] && echo "$WEB" ;;
+    */api/healthz) echo "{\\"status\\": \\"ok\\", \\"revision\\": \\"$API\\"}" ;;
+    */api/v1/reverse*) echo '{"total": 5}' ;;
+  esac
+}
+seq() { echo 1; }
+""" + _step(JOBS, "verify-live", "Wait until production serves this commit")["run"]
+    env = {**os.environ, "PY": Path(sys.executable).as_posix(), "SITE": "https://x.invalid", "REVISION": "new",
+           "WEB": web, "API": api}
+    out = subprocess.run([BASH, "-e", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert (out.returncode == 0) is live, out.stdout + out.stderr
+
+
+def test_both_images_are_built_with_the_revision_the_check_expects():
+    for name in ("Publish web", "Publish api"):
+        assert _step(JOBS, "deploy", name)["with"]["build-args"] == "REVISION=${{ steps.revision.outputs.sha }}"
+
+
+@pytest.mark.skipif(NO_BASH, reason="needs a native bash")
+def test_data_push_survives_a_commit_that_landed_during_the_run(tmp_path):
+    jobs = yaml.safe_load(WORKFLOW.with_name("update-data.yml").read_text(encoding="utf-8"))["jobs"]
+    run = _step(jobs, "update-data", "Commit and push updated datasets")["run"]
+    run = run.replace("${{ github.event_name == 'workflow_dispatch' && inputs.retrain }}", "false")
+    assert "${{" not in run
+
+    origin, dev, bot = tmp_path / "origin.git", tmp_path / "dev", tmp_path / "bot"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(tmp_path, "init", "-q", "-b", "main", str(dev))
+    (dev / "data").mkdir()
+    (dev / "data" / "summary.json").write_text("{}", encoding="utf-8")
+    _git(dev, "add", ".")
+    _git(dev, "commit", "-q", "-m", "base")
+    _git(dev, "remote", "add", "origin", origin.as_uri())
+    _git(dev, "push", "-q", "origin", "main")
+    # Shallow, like actions/checkout
+    _git(tmp_path, "clone", "-q", "--depth", "1", origin.as_uri(), str(bot))
+
+    (dev / "app.js").write_text("code", encoding="utf-8")
+    _git(dev, "add", ".")
+    _git(dev, "commit", "-q", "-m", "code")
+    _git(dev, "push", "-q", "origin", "main")
+
+    (bot / "data" / "summary.json").write_text('{"updated_at": "now"}', encoding="utf-8")
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig")}  # the step runs git config --global
+    out = subprocess.run([BASH, "-e", "-c", run], cwd=bot, env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert _git(origin, "log", "--format=%s", "main").splitlines() == [
+        "Auto-update GCC OSM x Wikidata datasets", "code", "base"]

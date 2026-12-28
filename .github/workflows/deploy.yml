@@ -94,6 +94,7 @@ jobs:
           tags: |
             ghcr.io/abdullah201x/osmwd-web:${{ steps.revision.outputs.sha }}
             ghcr.io/abdullah201x/osmwd-web:main
+          build-args: REVISION=${{ steps.revision.outputs.sha }}
           labels: org.opencontainers.image.revision=${{ steps.revision.outputs.sha }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
@@ -106,6 +107,7 @@ jobs:
           tags: |
             ghcr.io/abdullah201x/osmwd-api:${{ steps.revision.outputs.sha }}
             ghcr.io/abdullah201x/osmwd-api:main
+          build-args: REVISION=${{ steps.revision.outputs.sha }}
           labels: org.opencontainers.image.revision=${{ steps.revision.outputs.sha }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
@@ -130,18 +132,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout deployed commit
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.deploy.outputs.revision }}
-
       - name: Wait until production serves this commit
+        env:
+          REVISION: ${{ needs.deploy.outputs.revision }}
         run: |
           for i in $(seq 1 36); do
             sleep 20
             ok=1
-            curl -fsS --max-time 15 "$SITE/" -o live.html || ok=0
-            [ "$ok" = 1 ] && cmp -s live.html index.html || { echo "[$i] index.html not updated yet"; ok=0; }
+            # Both images carry their commit: index.html alone is the same before and after a
+            # data refresh or a backend-only change.
+            web=$(curl -fsS --max-time 15 "$SITE/revision.txt" || true)
+            [ "$web" = "$REVISION" ] || { echo "[$i] web serves '${web:0:40}'"; ok=0; }
+            api=$(curl -fsS --max-time 15 "$SITE/api/healthz" | python3 -c "import json,sys; print(json.load(sys.stdin).get('revision', ''))" || true)
+            [ "$api" = "$REVISION" ] || { echo "[$i] api serves '${api:0:40}'"; ok=0; }
+            [ "$ok" = 1 ] && { curl -fsS --max-time 15 -o /dev/null "$SITE/" || { echo "[$i] index.html not 200"; ok=0; }; }
             [ "$ok" = 1 ] && { curl -fsS --max-time 15 -o /dev/null "$SITE/api/healthz/freshness" || { echo "[$i] freshness not 200"; ok=0; }; }
             [ "$ok" = 1 ] && { curl -fsS --max-time 15 -o /dev/null "$SITE/data/reverse_sa.json" || { echo "[$i] reverse_sa.json missing"; ok=0; }; }
             if [ "$ok" = 1 ]; then

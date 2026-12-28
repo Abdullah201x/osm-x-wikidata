@@ -150,7 +150,7 @@ kbd {
 .brand-sign p[lang='en'] { text-align: right; }
 html[lang='ar'] .brand-sign p[lang='ar'], html[lang='en'] .brand-sign p[lang='en'] { display: none; }
 .freshness-tag { padding: 6px 4px 0; color: var(--muted); font-size: 14px; }
-.freshness-tag:is(.warn, .stale) .freshness-time { padding: 1px 7px; border-radius: 4px; background: var(--works); color: var(--ink); }
+.freshness-tag.stale .freshness-time { padding: 1px 7px; border-radius: 4px; background: var(--works); color: var(--ink); }
 
 /* Two workspaces of equal rank hang from one gantry. */
 .mode-switcher-wrap { margin-top: 8px; }

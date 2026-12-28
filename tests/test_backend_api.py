@@ -31,7 +31,7 @@ def client():
 def test_healthz_get_and_head(client):
     r_get = client.get("/api/healthz")
     assert r_get.status_code == 200
-    assert r_get.json() == {"status": "ok"}
+    assert r_get.json() == {"status": "ok", "revision": "unknown"}
 
     r_head = client.head("/api/healthz")
     assert r_head.status_code == 200

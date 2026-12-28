@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from app.config import MAX_DATASET_AGE_HOURS
+from app.config import MAX_DATASET_AGE_HOURS, REVISION
 from app.limiter import limiter
 
 router = APIRouter(tags=["health"])
@@ -27,7 +27,7 @@ def parse_summary_timestamp(value: str) -> datetime:
 @router.api_route("/api/healthz", methods=["GET", "HEAD"])
 @limiter.exempt
 def healthz():
-    return {"status": "ok"}
+    return {"status": "ok", "revision": REVISION}
 
 @router.api_route("/api/healthz/freshness", methods=["GET", "HEAD"])
 @limiter.exempt

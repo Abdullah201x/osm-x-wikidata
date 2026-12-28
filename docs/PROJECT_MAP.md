@@ -53,6 +53,7 @@ Concise index of where things live. Check here before searching the repository.
 - `tests/test_*.py`, `tests/conftest.py` - Python unit & API integration tests
 - `tests/js/*.test.js`, `tests/js/app-harness.js`, `tests/js/load-script.js` - Vitest JS unit tests
 - `e2e/*.e2e.js`, `e2e/helpers.js` - Playwright E2E smoke tests
+- `requirements.in`, `backend/requirements.in` - Python dependencies; the `requirements.txt` beside each is its `uv pip compile` lock
 - `pytest.ini`, `pyproject.toml`, `eslint.config.js`, `vitest.config.js`, `playwright.config.js`
 
 ## Deployment & CI

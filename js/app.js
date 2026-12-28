@@ -152,13 +152,8 @@ function formatDataRelativeAge(isoString, lang) {
   else if (days < 1) text = rtf.format(-hours, "hour");
   else text = rtf.format(-days, "day");
 
-  let status = "fresh";
-  if (hours >= 216) {
-    status = "stale";
-  } else if (hours >= 48) {
-    status = "warn";
-  }
-  return { text, status };
+  // Same limit as OSMWD_MAX_DATASET_AGE_HOURS in backend/app/config.py (daily refresh + grace).
+  return { text, status: hours >= 50 ? "stale" : "fresh" };
 }
 
 function renderDataFreshness() {
@@ -397,7 +392,7 @@ function renderReverseSummaryStats() {
     if (inViewEl) {
       if (counts.missing_backlink_high) {
         inViewEl.style.display = "inline-block";
-        inViewEl.innerText = `(${counts.missing_backlink_high.toLocaleString("en-US")} High)`;
+        inViewEl.innerText = `(${i18n("backlinksHigh", { n: counts.missing_backlink_high.toLocaleString("en-US") })})`;
       } else {
         inViewEl.style.display = "none";
       }
