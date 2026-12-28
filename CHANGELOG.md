@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed: wrong Reverse QA suggestions (2026-12-29)
+- Battlefields keep the link to their battle. The app suggested deleting it, because a battle is not a physical object. Other elements linked to an event go to manual review.
+- Elements that wrongly share a region's QID go to manual review. The app suggested moving it to `is_in:wikidata`, a key nobody uses in OSM.
+- A company's QID moves to `brand:wikidata` only on shops, banks, hotels and similar, and to `operator:wikidata` on industrial sites and car parks. Offices, districts and plain buildings go to manual review.
+- A person's QID moves to `buried:wikidata` on tombs and graves, and to `subject:wikidata` on memorials and artworks.
+
 ### Added (2026-12-29)
 - Page views are counted with the self-hosted Umami. The URL query and hash are never sent, because they carry OAuth codes and the selected place.
 

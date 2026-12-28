@@ -33,8 +33,8 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
   * **Missing Back-links Engine**: Identifies OSM elements correctly linked to Wikidata where Wikidata lacks the corresponding external identifier (`P11693` for nodes, `P10689` for ways, `P402` for relations).
   * **Broken OSM Tag Detection**: Catches malformed QIDs (`q851`, full URLs, semicolon lists), deleted entities, and redirected QIDs with 1-click tag migration.
   * **Wrong-Key Classifier**: Proactively prevents bad Wikidata edits by detecting entity misclassifications:
-    * `Q5` (human) &rarr; suggests `name:etymology:wikidata` (named streets, mosques) or `subject:wikidata` (statues).
-    * Retail chains / corporate brands &rarr; suggests `brand:wikidata` or `operator:wikidata`.
+    * `Q5` (human) &rarr; suggests `name:etymology:wikidata` (named streets, mosques), `subject:wikidata` (memorials, statues) or `buried:wikidata` (tombs, graves).
+    * Retail chains / corporate brands &rarr; suggests `brand:wikidata` (shops, banks, hotels) or `operator:wikidata` (industrial sites, car parks). Offices, districts and plain buildings go to manual review.
     * Taxa (`Q16521`) &rarr; suggests `species:wikidata`.
   * **Multi-Tag Conflict Engine (5 Buckets)**: Classifies multi-tagged QIDs into benign relations (e.g. Haramain Railway), linear segmented ways (Wadi Hanifah, Sheikh Zayed Rd), admin relations, duplicate POIs, and parent-admin copy-paste pollution (e.g. Jazan governorate tags pasted onto 60+ child villages).
 

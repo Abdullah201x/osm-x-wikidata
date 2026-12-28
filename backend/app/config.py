@@ -30,7 +30,7 @@ def resolve_data_dir() -> str:
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_DIR = resolve_data_dir()
 
-# Maximum dataset freshness before health freshness alerts (default 50 hours: daily 04:00 UTC refresh + grace window)
+# Maximum dataset freshness before health freshness alerts (default 50 hours: daily refresh + grace window)
 MAX_DATASET_AGE_HOURS = float(os.environ.get("OSMWD_MAX_DATASET_AGE_HOURS", "50"))
 
 # "production" hides the interactive API docs and the OpenAPI schema.

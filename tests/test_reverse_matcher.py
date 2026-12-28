@@ -471,6 +471,47 @@ def _audit_group(dbs, objects, entity):
     return {f"{o['osm_type']}{o['osm_id']}": analyzer.audit_object(o, entity, info, ids) for o in objects}
 
 
+def _fix(dbs, obj, p31):
+    found = ReverseAnalyzer(*dbs).audit_object(obj, _wd(p31), None, set())
+    return found[0]["suggested_fix"] if found else None
+
+
+@pytest.mark.parametrize("key, val, to_tag", [
+    ("shop", "supermarket", "brand:wikidata"),
+    ("amenity", "bank", "brand:wikidata"),
+    ("tourism", "hotel", "brand:wikidata"),
+    ("landuse", "industrial", "operator:wikidata"),
+    ("man_made", "water_works", "operator:wikidata"),
+    ("amenity", "parking", "operator:wikidata"),
+    ("place", "suburb", None),
+    ("office", "company", None),
+    ("building", "yes", None),
+    ("landuse", "farmland", None),
+])
+def test_company_item_moves_to_the_key_that_fits_the_place(in_memory_dbs, key, val, to_tag):
+    fix = _fix(in_memory_dbs, _obj("w", 1, key, val), ["Q4830453"])
+    assert fix.get("to_tag") == to_tag
+    assert fix["target"] == ("osm" if to_tag else "review")
+
+
+@pytest.mark.parametrize("key, val, to_tag", [
+    ("historic", "tomb", "buried:wikidata"),
+    ("cemetery", "grave", "buried:wikidata"),
+    ("historic", "memorial", "subject:wikidata"),
+    ("tourism", "artwork", "subject:wikidata"),
+    ("amenity", "school", "name:etymology:wikidata"),
+])
+def test_person_item_moves_to_the_key_that_fits_the_place(in_memory_dbs, key, val, to_tag):
+    assert _fix(in_memory_dbs, _obj("n", 1, key, val), ["Q5"])["to_tag"] == to_tag
+
+
+def test_event_links_are_never_offered_for_removal(in_memory_dbs):
+    battle, disambiguation = "Q178561", "Q4167410"
+    assert _fix(in_memory_dbs, _obj("n", 1, "historic", "battlefield"), [battle]) is None
+    assert _fix(in_memory_dbs, _obj("n", 1, "historic", "memorial"), [battle])["target"] == "review"
+    assert _fix(in_memory_dbs, _obj("n", 1, "historic", "battlefield"), [disambiguation])["action"] == "remove_tag"
+
+
 def test_adjacent_objects_sharing_a_qid_are_only_sent_to_review(in_memory_dbs):
     found = _audit_group(
         in_memory_dbs, [_obj("w", 1), _obj("w", 2, "leisure", "park", lat=24.7001)], _wd(["Q16917"])
@@ -490,7 +531,7 @@ def test_governorate_relation_keeps_its_qid_and_distant_villages_do_not(in_memor
         _obj("n", 4, "place", "village", lat=0.0, lon=0.0, name="بلا موقع"),
     ], _wd(["Q66661665"], p402=p402))
     assert not any(f["kind"] == "conflict" for f in found["r1"])
-    assert found["n2"][0]["suggested_fix"]["to_tag"] == "is_in:wikidata"
+    assert found["n2"][0]["suggested_fix"]["action"] == "review", "OSM has no tag for a parent region's item"
     assert found["n3"][0]["suggested_fix"]["action"] == "review", "the place node of the same name"
     assert found["n4"][0]["suggested_fix"]["action"] == "review", "no distance can be drawn from (0, 0)"
 
