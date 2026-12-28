@@ -9,12 +9,13 @@ Concise index of where things live. Check here before searching the repository.
 - `backend/app/main.py` - FastAPI backend (`osmwd-api`) entrypoint
 
 ## Backend (`backend/app/`)
-- `config.py` - Environment config, CORS origins, `OSMWD_IMPORT_ALLOWLIST`
+- `config.py` - Environment config, CORS origins, `OSMWD_IMPORT_ALLOWLIST`, `OSMWD_FEEDBACK_DB`
 - `arabic.py` - Lightweight Arabic search normalization for Reverse QA
 - `store.py` - In-memory dataset store with atomic reload
 - `limiter.py`, `body_limit.py` - SlowAPI rate limiting & 16 KB body limit middleware
 - `routers/healthz.py` - `/api/healthz` and `/api/healthz/freshness`
 - `routers/me.py` - `/api/v1/me` OSM identity & import allowlist check
+- `routers/feedback.py` - `/api/v1/feedback` "this suggestion is wrong" reports (SQLite on the `osmwd-feedback` volume)
 - `routers/reverse.py` - `/api/v1/reverse` paginated reverse-QA query endpoint
 - `routers/verify.py` - `/api/v1/verify/{qid}` live Wikidata & OSM verifier
 - `routers/preview.py` - `/api/v1/edits/preview` pre-flight write validation
@@ -40,6 +41,7 @@ Concise index of where things live. Check here before searching the repository.
 - `js/app.js` - Main state controller & UI event bindings
 - `js/map.js` - Leaflet map & marker clustering
 - `js/import_access.js` - Client-side import gate (`/api/v1/me`)
+- `js/suggestion_feedback.js` - "Is this suggestion wrong?" panel and the local list of rejected suggestions
 - `js/arabic_utils.js` - Client-side Arabic search & normalization
 - `js/translations.js` - Bilingual Arabic (RTL) & English strings
 - `js/osm_oauth.js`, `js/wikidata_auth.js`, `js/pages_redirect.js` - OAuth 2.0 PKCE flows

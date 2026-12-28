@@ -173,10 +173,10 @@ def test_reverse_rate_limit_returns_429(client):
 def test_every_route_declares_its_rate_limit():
     # slowapi's default limit does not reach routes added with include_router.
     from app.limiter import limiter
-    from app.routers import healthz, me, preview, reverse
+    from app.routers import feedback, healthz, me, preview, reverse
 
     declared = set(limiter._route_limits) | limiter._exempt_routes
-    for module in (healthz, me, preview, reverse, verify_mod):
+    for module in (feedback, healthz, me, preview, reverse, verify_mod):
         for route in module.router.routes:
             assert f"{route.endpoint.__module__}.{route.endpoint.__name__}" in declared, route.path
 

@@ -364,6 +364,14 @@ html[lang='ar'] .inspector-subtitle { text-align: right; }
 .rv-btn { flex: 1 1 auto; }
 .rv-btn-row--nowrap .rv-btn { flex: 1; padding-inline: 6px; white-space: nowrap; }
 
+/* "Is this suggestion wrong?" */
+.wrong-panel { font-size: 14px; }
+.wrong-panel > summary { min-height: 38px; padding: 6px 0; color: var(--muted); font: 700 14px/1.6 var(--font-sign); cursor: pointer; }
+.wrong-panel > p { margin: 0 0 8px; }
+.wrong-reasons { display: flex; flex-wrap: wrap; gap: 8px; }
+.wrong-reasons .btn { flex: 1 1 auto; }
+.wrong-panel--marked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+
 /* Wikidata enrichment */
 .wd-enrich-card, .wd-enrich-p131 { display: grid; gap: 10px; }
 .wd-enrich-header { font: 700 15px/1.6 var(--font-sign); }
@@ -550,7 +558,7 @@ html[lang='ar'] .inspector-subtitle { text-align: right; }
 
 @media (pointer: coarse) {
   .btn, .icon-btn, .btn-close-modal, .btn-copy-link, .toast-action, .toast-close, .btn-remove-batch-item,
-  .key-row, .filter-chip, .preset-chip, .history-filter-btn, .history-tab-btn, .basemap-btn, .cat-item, .refine-panel > summary { min-height: 44px; }
+  .key-row, .filter-chip, .preset-chip, .history-filter-btn, .history-tab-btn, .basemap-btn, .cat-item, .refine-panel > summary, .wrong-panel > summary { min-height: 44px; }
   .icon-btn, .btn-close-modal, .btn-copy-link, .toast-close, .btn-remove-batch-item { min-width: 44px; }
 }
 

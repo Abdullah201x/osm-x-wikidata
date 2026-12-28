@@ -58,10 +58,11 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 ### 4. ⚡ High-Speed Pipeline & FastAPI Backend
 
 * **Local PBF Scanner**: Uses `pyosmium` and `shapely` to extract GCC features from Geofabrik extracts in under a minute without network timeouts or Overpass limits.
-* **Stateless FastAPI Backend (`osmwd-api`)**:
+* **FastAPI Backend (`osmwd-api`)**:
   * Serves filtered reverse-QA queries with pagination and search (`/api/v1/reverse`).
   * Real-time live Wikidata & OSM entity verification with caching and upstream backoff (`/api/v1/verify/{qid}`).
   * Pre-flight write validation (`/api/v1/edits/preview`).
+  * "This suggestion is wrong" reports from mappers (`/api/v1/feedback`), kept in SQLite on the `osmwd-feedback` volume.
   * Health and dataset freshness monitoring (`/api/healthz`, `/api/healthz/freshness`).
   * Rate-limited with `slowapi` using client real IPs behind proxy headers.
 * **Self-Contained Container Stack**: Pre-compressed Brotli (`-q 9`) and Gzip static assets served via Caddy with strict Content Security Policy (CSP), zero external CDN dependencies, and same-origin Umami analytics proxying.
@@ -74,6 +75,7 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 ├── backend/                  # FastAPI backend service (osmwd-api)
 │   ├── app/
 │   │   ├── routers/          # API route handlers
+│   │   │   ├── feedback.py   # "This suggestion is wrong" reports (/feedback)
 │   │   │   ├── healthz.py    # Health & freshness endpoints (HEAD + GET)
 │   │   │   ├── preview.py    # Pre-flight edit validation (/edits/preview)
 │   │   │   ├── reverse.py    # Paginated reverse QA query engine (/reverse)

@@ -420,6 +420,7 @@ function applyReverseFilters() {
   filteredReverseItems = [];
   selectedItemIndex = -1;
 
+  const rejected = SuggestionFeedback.rejected();
   for (const it of loadedReverseDataset.items) {
     // Between two rows unless the item itself is kept (see stepItem).
     if (it === lastVisitedItem) selectedItemIndex = filteredReverseItems.length - 0.5;
@@ -431,6 +432,8 @@ function applyReverseFilters() {
     if (typeof WikidataEdit !== "undefined" && (WikidataEdit.isReverseResolved(itemKey1) || WikidataEdit.isReverseResolved(itemKey2))) {
       continue;
     }
+
+    if (rejected.size && rejected.has(SuggestionFeedback.keyOf(it))) continue;
 
     // 1. Kind filter
     if (activeReverseKind !== "all") {
@@ -634,6 +637,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
     </div>
 
     ${actionHtml}
+    ${SuggestionFeedback.html(item)}
     <div id="wd-enrich-slot"></div>
 
     <!-- External Navigation Links -->
@@ -651,6 +655,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
 
   // Attach button events in drawer
   wireCopyLinkButton(t);
+  SuggestionFeedback.wire(panel, item, refreshViewAfterFeedback);
   updateUrlHash();
 
   const copyQsBtn = document.getElementById("btn-copy-qs-line");
@@ -901,6 +906,22 @@ function refreshReverseViewAfterPush(item) {
   return panel?.querySelector(".done-state") ?? null;
 }
 
+/** After a suggestion was marked as wrong, or the mark was undone: updates the list and the open item. */
+function refreshViewAfterFeedback(item, rejected) {
+  const forward = Array.isArray(item);
+  const staged = forward && BatchManager.getStagedItems().find((s) => s.qid === `Q${item[0]}`);
+  // A rejected link must not go out with the next batch.
+  if (rejected && staged && staged.osmRef === item[8]) BatchManager.remove(staged.qid);
+
+  // The editor may have switched mode or country while the report was sent.
+  const items = (currentMode === "reverse" ? loadedReverseDataset : loadedDataset)?.items;
+  if (!items?.includes(item)) return;
+  if (forward) applyFilters();
+  else applyReverseFilters();
+  if (rejected && selectedItem === item) closeInspector();
+  else if (!rejected && (!selectedItem || selectedItem === item)) selectItem(item);
+}
+
 /** Says so when Wikidata deleted or redirected the item; returns whether it did. */
 function notifyUnusableEntity(vData, qid) {
   if (vData.status === "redirected") {
@@ -1124,6 +1145,7 @@ function applyFilters() {
   filteredItems = [];
   selectedItemIndex = -1;
   const verifiedCache = LiveVerifier.getVerifiedCache();
+  const rejected = SuggestionFeedback.rejected();
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
@@ -1141,6 +1163,11 @@ function applyFilters() {
 
     // Status filter
     if (activeStatusFilter !== "all" && status !== activeStatusFilter) {
+      continue;
+    }
+
+    // Candidates this mapper marked as wrong
+    if (status === 1 && rejected.size && rejected.has(SuggestionFeedback.keyOf(item))) {
       continue;
     }
 
@@ -1453,6 +1480,7 @@ function selectItem(item, marker = null, skipFly = false) {
       <button id="btn-live-verify" class="btn btn-verify">${t.btnLiveVerify}</button>
     </div>
     <div id="live-verify-result" class="verify-feedback" role="status"></div>
+    ${effectiveStatus === 1 ? SuggestionFeedback.html(item) : ""}
     <div id="wd-enrich-slot"></div>
 
     ${mediaHtml}
@@ -1520,6 +1548,7 @@ function selectItem(item, marker = null, skipFly = false) {
 
   // Wire buttons
   wireCopyLinkButton(t);
+  SuggestionFeedback.wire(panel, item, refreshViewAfterFeedback);
   updateUrlHash();
   document.getElementById("btn-copy-tags").onclick = () => {
     navigator.clipboard.writeText(tagsLines).then(() => {

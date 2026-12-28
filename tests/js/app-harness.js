@@ -14,6 +14,7 @@ export function loadApp() {
   loadScript('confirm_dialog.js', ['ConfirmDialog']);
   loadScript('import_access.js', ['ImportAccess']);
   loadScript('tag_generator.js', ['TagGenerator']);
+  loadScript('suggestion_feedback.js', ['SuggestionFeedback']);
 
   globalThis.MapController = {
     renderItems: vi.fn(),

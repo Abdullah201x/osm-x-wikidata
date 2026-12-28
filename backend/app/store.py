@@ -86,6 +86,15 @@ class DatasetStore:
                 logger.info("summary.json changed on disk (%s > %s); reloading", current_mtime, self.last_mtime)
                 self.reload()
 
+    def find_reverse(self, osm_type: str, osm_id: int, qid: str, kind: str) -> Optional[Dict[str, Any]]:
+        """The published finding for this element, or None."""
+        self.maybe_reload()
+        for dataset in self.reverse_datasets.values():
+            for it in dataset.get("items", []):
+                if it["osm_id"] == osm_id and it["osm_type"] == osm_type and it["qid"] == qid and it["kind"] == kind:
+                    return it
+        return None
+
     def query_reverse(
         self,
         country_code: str = "sa",

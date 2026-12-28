@@ -8,6 +8,9 @@ services:
       - OSMWD_DATA_DIR=/app/data
       - OSMWD_ENV=production
       - OSMWD_IMPORT_ALLOWLIST=${OSMWD_IMPORT_ALLOWLIST:-}
+    volumes:
+      # "This suggestion is wrong" reports: the only data the API writes
+      - osmwd-feedback:/app/feedback
     expose:
       - "8010"
     deploy:
@@ -45,6 +48,9 @@ services:
         condition: service_healthy
     networks:
       - coolify
+
+volumes:
+  osmwd-feedback:
 
 networks:
   coolify:
