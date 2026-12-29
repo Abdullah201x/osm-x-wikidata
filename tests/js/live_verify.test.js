@@ -52,6 +52,13 @@ describe('verifyItemLive', () => {
     expect(LiveVerifier.isLocallyVerified('Q851')).toMatchObject({ osm_ref: 'n7' });
   });
 
+  it('counts the item in a list of several QIDs as linked', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => overpass([
+      { type: 'node', id: 7, lat: 24.7, lon: 46.7, tags: { name: 'x', wikidata: 'Q8510; Q851' } },
+    ])));
+    expect(await LiveVerifier.verifyItemLive(item)).toMatchObject({ status: 'linked', ref: 'n7' });
+  });
+
   it('ranks an exact Arabic name match first as a candidate', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => overpass([
       { type: 'node', id: 1, lat: 24.7003, lon: 46.7, tags: { name: 'مقهى', amenity: 'cafe' } },

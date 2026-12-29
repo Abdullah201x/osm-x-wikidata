@@ -77,7 +77,11 @@ def _save(uid: int, p: FeedbackRequest, fix: str) -> bool:
         if p.withdraw:
             conn.execute("DELETE FROM reports WHERE uid=? AND osm_type=? AND osm_id=? AND qid=? AND kind=?", key)
             return True
-        if conn.execute("SELECT COUNT(*) FROM reports WHERE uid=?", (uid,)).fetchone()[0] >= MAX_REPORTS_PER_USER:
+        # Changing an existing report adds no row, so it is not counted against the cap
+        others = conn.execute(
+            "SELECT COUNT(*) FROM reports WHERE uid=? AND NOT (osm_type=? AND osm_id=? AND qid=? AND kind=?)", key
+        ).fetchone()[0]
+        if others >= MAX_REPORTS_PER_USER:
             return False
         conn.execute(
             "INSERT OR REPLACE INTO reports VALUES (?,?,?,?,?,?,?,?)",

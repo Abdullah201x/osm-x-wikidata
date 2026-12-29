@@ -178,6 +178,22 @@ describe('reverse mode item shortcuts', () => {
     expect(globalThis.MappingTools.josmAddTags).toHaveBeenCalledWith('w1', 'Q1');
   });
 
+  it('t does not put the item of a brand into wikidata=*', () => {
+    app.__app.set({ selectedItem: { ...items[0], kind: 'brand_tags' } });
+    press('t');
+    expect(globalThis.MappingTools.josmAddTags).not.toHaveBeenCalled();
+  });
+
+  it('j and i pass the element when it has no coordinates', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => {});
+    app.__app.set({ selectedItem: { ...items[0], osm: { lat: 0, lon: 0 } } });
+    press('j');
+    press('i');
+    expect(globalThis.MappingTools.josmLoadAndZoom).toHaveBeenCalledWith(undefined, undefined, 'w1');
+    expect(globalThis.MappingTools.getIdEditorUrl).toHaveBeenCalledWith(undefined, undefined, 'w1');
+    open.mockRestore();
+  });
+
   it('n and p walk the filtered reverse list and wrap around', () => {
     app.__app.set({ selectedItem: items[0], selectedItemIndex: 0 });
     press('n');

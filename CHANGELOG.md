@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed: wrong conflicts, low scores and editor links (2026-12-29)
+- Segments of one road or river, and the members of a relation, are no longer reported as conflicts when Wikidata names another segment.
+- An OSM `name` in Latin script counts as the English name when `name:en` is missing. It was treated as Arabic, which lowered the score of correct links and raised false "lacks Arabic label" notes.
+- Shortcut `T` no longer sends a brand's item to JOSM as `wikidata=*`.
+- JOSM and iD open the element itself when its position is unknown.
+- "Verify live" recognises the item in a tag that lists several QIDs.
+- The photo preview links to the right Commons page when the file name contains `#`, `%` or `?`.
+- A mapper at the report limit can still change an existing report.
+
 ### Added: brands and duplicate places (2026-12-29)
 - New optional queue "Brands without a link": shops, restaurants, banks, fuel stations and other branches whose brand or operator is in the [Name Suggestion Index](https://github.com/osmlab/name-suggestion-index) (NSI), but whose `brand:wikidata` or `operator:wikidata` is missing or differs. The matcher is a port of the one in iD and gives the same answers. One button adds the missing brand tags after a preview; a differing brand is only shown.
 - New optional queue "Duplicate places and unlinked labels": two settlements with one name within 500 m, and boundary labels that lack the boundary's `wikidata`.

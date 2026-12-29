@@ -126,7 +126,7 @@ const LiveVerifier = {
       const name = tags.name || tags["name:ar"] || tags["name:en"] || "";
 
       // Check 1: Direct wikidata tag match
-      if (tags.wikidata === qid) {
+      if ((tags.wikidata || "").split(";").some(value => value.trim() === qid)) {
         directMatch = {
           ref: elRef,
           name: name || elRef,

@@ -43,13 +43,15 @@ class Place(NamedTuple):
                 "lat": self.lat, "lon": self.lon, "main_key": self.main_key, "main_val": self.main_val}
 
 
-def _names(name: str, name_ar: str, name_en: str) -> Tuple[str, str]:
-    arabic = _RE_ARABIC.search(name or "")
+def names_by_script(name: str, name_ar: str, name_en: str) -> Tuple[str, str]:
+    """(Arabic, English) names; the script of name=* decides which one it stands in for."""
+    name = name or ""
+    arabic = _RE_ARABIC.search(name)
     return name_ar or (name if arabic else ""), name_en or ("" if arabic else name)
 
 
 def _keys(place: Place) -> Set[Tuple[str, str]]:
-    return name_keys(*_names(place.name, place.name_ar, place.name_en))
+    return name_keys(*names_by_script(place.name, place.name_ar, place.name_en))
 
 
 def _numbers(place: Place) -> Set[int]:
@@ -104,8 +106,8 @@ def label_link(boundary: Dict[str, Any], node: Optional[Place], wd_summary: Dict
     level = boundary["tags"].get("admin_level", "")
     if node.main_val in SETTLEMENTS and level.isdigit() and int(level) <= 6:
         return None
-    ar, en = _names(boundary["name"], boundary["name_ar"], boundary["name_en"])
-    node_ar, node_en = _names(node.name, node.name_ar, node.name_en)
+    ar, en = names_by_script(boundary["name"], boundary["name_ar"], boundary["name_en"])
+    node_ar, node_en = names_by_script(node.name, node.name_ar, node.name_en)
     if not name_keys(_RE_ADMIN_WORD.sub("", ar), en) & name_keys(_RE_ADMIN_WORD.sub("", node_ar), node_en):
         return None
     return {
