@@ -8,7 +8,8 @@ beforeAll(() => {
 });
 
 // Every reason sentence in the pipeline source, with its {values} filled in.
-const source = readFileSync('pipeline/reverse_matcher.py', 'utf8');
+const source = ['reverse_matcher', 'osm_gaps', 'brand_links', 'place_links']
+  .map((name) => readFileSync(`pipeline/${name}.py`, 'utf8')).join('\n');
 const written = [...source.matchAll(/(?:reasons\.append\(|"reasons": \[|reasons = \[)\s*f?"((?:[^"\\]|\\.)*)"/g)]
   .map((m) => m[1].replace(/\{[^{}]*\}/g, '12'));
 // "... already points to ..." gets one of two endings from the next source line.

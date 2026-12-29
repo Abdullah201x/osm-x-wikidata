@@ -618,10 +618,14 @@ def bahrain_run(tmp_path, monkeypatch):
     osm = sqlite3.connect(tmp_path / "osm.db")
     osm.execute("""CREATE TABLE osm_linked (osm_type, osm_id, lat, lon, qid, name, name_ar, name_en, main_key, main_val, tags_json)""")
     osm.execute("CREATE TABLE osm_relation_members (rel_id, member_type, member_id, role)")
-    osm.execute("CREATE TABLE osm_candidates (osm_type, osm_id, lat, lon, name, name_ar, name_en, main_key, main_val)")
+    osm.execute("CREATE TABLE osm_candidates (osm_type, osm_id, lat, lon, name, name_ar, name_en, main_key, main_val, tags_json)")
     osm.execute("INSERT INTO osm_linked VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
         "n", 1, 26.05, 50.49, "Q1", "الزلاق", "", "", "place", "village", '{"name": "الزلاق", "place": "village"}'))
-    osm.execute("INSERT INTO osm_candidates VALUES ('n', 2, 26.0, 50.55, 'الدور', '', 'Ad Dur', 'place', 'village')")
+    osm.execute("INSERT INTO osm_candidates VALUES ('n', 2, 26.0, 50.55, 'الدور', '', 'Ad Dur', 'place', 'village', '')")
+    osm.execute("INSERT INTO osm_candidates VALUES ('w', 3, 26.0501, 50.4901, 'الزلاق', '', '', 'place', 'village', '')")
+    osm.executemany("INSERT INTO osm_candidates VALUES ('n', ?, ?, ?, 'Starbucks', '', '', 'amenity', 'cafe', ?)", [
+        (4, 26.1, 50.5, '{"amenity": "cafe", "name": "Starbucks"}'),
+        (5, 25.3, 51.5, '{"amenity": "cafe", "name": "Starbucks"}')])  # in Qatar
     osm.commit()
     osm.close()
     wd = sqlite3.connect(tmp_path / "wd.db")
@@ -641,6 +645,8 @@ def bahrain_run(tmp_path, monkeypatch):
     def run(**kwargs):
         result = rm.run_reverse_analysis("bh", **kwargs)
         extra = [(f["kind"], f["osm_id"]) for f in result["items"] if f["kind"] in ("missing_tags", "no_item")]
+        assert all(result["counts"][k] == sum(f["kind"] == k for f in result["items"]) for k in ("brand_tags", "place_issue"))
+        run.items = result["items"]
         assert (result["counts"]["missing_tags"], result["counts"]["no_item"]) == tuple(
             sum(k == kind for k, _ in extra) for kind in ("missing_tags", "no_item"))
         return extra
@@ -655,3 +661,19 @@ def test_rejected_and_already_suggested_places_are_left_out(bahrain_run):
     assert bahrain_run(
         rejections=frozenset({("n1", "Q1", "missing_tags", "check_names name:ar=الزلاق name:en=Zallaq")}),
         suggested_refs={"n2"}) == []
+
+
+def test_brands_and_places_mapped_twice_are_published(bahrain_run):
+    bahrain_run()
+    found = {f["osm_id"]: f for f in bahrain_run.items if f["kind"] in ("brand_tags", "place_issue")}
+    assert set(found) == {3, 4}
+    assert found[3]["suggested_fix"] == {"target": "review", "action": "merge_places", "value": "n1"}
+    assert found[4]["qid"] == "Q37158"
+
+
+def test_brand_item_of_an_unknown_class_moves_to_brand_wikidata(in_memory_dbs):
+    # Little Caesars is a "pizza chain" on Wikidata, which BRAND_OPERATOR_CLASSES does not list
+    obj = {**_obj("n", 1, qid="Q1393809"), "tags": {"amenity": "fast_food", "name": "Little Caesars"}}
+    [finding] = ReverseAnalyzer(*in_memory_dbs).audit_object(obj, _wd(["Q18654742"]), None, {"n1"})
+    assert finding["subkind"] == "wrong_wikidata_key"
+    assert finding["suggested_fix"]["to_tag"] == "brand:wikidata"

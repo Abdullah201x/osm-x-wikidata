@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added: brands and duplicate places (2026-12-29)
+- New optional queue "Brands without a link": shops, restaurants, banks, fuel stations and other branches whose brand or operator is in the [Name Suggestion Index](https://github.com/osmlab/name-suggestion-index) (NSI), but whose `brand:wikidata` or `operator:wikidata` is missing or differs. The matcher is a port of the one in iD and gives the same answers. One button adds the missing brand tags after a preview; a differing brand is only shown.
+- New optional queue "Duplicate places and unlinked labels": two settlements with one name within 500 m, and boundary labels that lack the boundary's `wikidata`.
+- A brand's item in `wikidata=*` is now recognised through NSI too, whatever its class on Wikidata.
+- `pipeline/nsi_index.json` holds the NSI entries for the six countries. Refresh it with `bun tools/build_nsi_index.ts`.
+
 ### Added: more ways to link (2026-12-29)
 - Candidates no longer depend on distance and name alone. An OSM element that shares the item's Wikipedia article or website, or that the item names by its OSM id, is suggested directly. The place panel says which evidence was used.
 - Wikidata items without coordinates are matched too: by the evidence above, or for settlements by a name that is unique in their region. They appear only when an OSM element was found, at its position.

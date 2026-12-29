@@ -15,6 +15,8 @@ const SuggestionFeedback = {
     conflict: ["link_is_right", "wrong_fix", "other"],
     missing_tags: ["wrong_fix", "other"],
     no_item: ["has_item", "not_notable", "other"],
+    brand_tags: ["other_brand", "wrong_fix", "other"],
+    place_issue: ["not_same_place", "wrong_fix", "other"],
   },
 
   LABELS: {
@@ -23,6 +25,7 @@ const SuggestionFeedback = {
     not_same_place: "wrongNotSamePlace",
     has_item: "wrongHasItem",
     not_notable: "wrongNotNotable",
+    other_brand: "wrongOtherBrand",
     other: "wrongOther",
   },
 

@@ -260,6 +260,25 @@ describe('OsmAuth.repairOsmTag', () => {
       .rejects.toThrow('Invalid OSM Reference');
   });
 
+  it('adds only the tags the live element lacks, and is stale once someone added the main one', async () => {
+    const xml = (extra) => `<osm><node id="5" version="1" lat="24.7" lon="46.7"><tag k="amenity" v="cafe"/>${extra}</node></osm>`;
+    const preview = (extra) => {
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => xml(extra) })));
+      return OsmAuth.previewOsmTagRepair('node/5', 'add', {
+        fromTag: 'brand:wikidata', tags: { brand: 'Costa', 'brand:wikidata': 'Q608845' }, expectedValue: '',
+      });
+    };
+    const added = (p) => p.diff.filter((r) => r.op !== 'same').map((r) => [r.op, r.key, r.after]);
+
+    const fresh = await preview('');
+    expect(added(fresh)).toEqual([['add', 'brand', 'Costa'], ['add', 'brand:wikidata', 'Q608845']]);
+    expect([fresh.changed, fresh.stale]).toEqual([true, false]);
+    expect(fresh.defaultComment).toContain('Add brand:wikidata=Q608845 to node/5');
+
+    expect(added(await preview('<tag k="brand" v="Costa Coffee"/>'))).toEqual([['add', 'brand:wikidata', 'Q608845']]);
+    expect((await preview('<tag k="brand:wikidata" v="Q1"/>')).stale).toBe(true);
+  });
+
   it('successfully migrates wikidata tag to brand:wikidata and closes changeset', async () => {
     localStorage.setItem('osm_access_token', 'test_token');
     localStorage.setItem('osm_user_name', 'TestMapper');

@@ -594,8 +594,9 @@ ${serializer.serializeToString(elemNode)}
    * GET) and computes the proposed change without writing anything.
    *
    * @param {string} osmRef - "node/123", "way/456", or "relation/789"
-   * @param {string} repairType - "replace" | "migrate" | "remove"
-   * @param {Object} options - { newQid, fromTag, targetKey, expectedValue, featureName, countryCode, qid }
+   * @param {string} repairType - "replace" | "migrate" | "remove" | "add"
+   * @param {Object} options - { newQid, fromTag, targetKey, tags, source, expectedValue, featureName, countryCode, qid }
+   *   tags: for "add"; a key the live element already has keeps its value.
    *   expectedValue: the `fromTag` value the dataset scan saw. When given and the
    *   live value differs, the preview is marked `stale` and must not be applied.
    * @returns {Promise<Object>} preview: { ref, repairType, fromTag, liveValue, version,
@@ -606,7 +607,7 @@ ${serializer.serializeToString(elemNode)}
     if (!ref) {
       throw new Error(`Invalid OSM Reference: "${osmRef}"`);
     }
-    if (!["replace", "migrate", "remove"].includes(repairType)) {
+    if (!["replace", "migrate", "remove", "add"].includes(repairType)) {
       throw new Error(`Unknown repairType: ${repairType}`);
     }
 
@@ -681,6 +682,17 @@ ${serializer.serializeToString(elemNode)}
         elemNode.appendChild(newTag);
       }
       comment = `Migrate ${fromTag} tag to ${targetKey}=${cleanMigrateQid} on ${ref.type}/${ref.id} #osm-wikidata-gcc`;
+    } else if (repairType === "add") {
+      const present = new Set(beforeTags.map(([k]) => k));
+      for (const [k, v] of Object.entries(options.tags || {})) {
+        if (/(^|:)wikidata$/.test(k)) normQid(v);
+        if (present.has(k)) continue;
+        const newTag = xmlDoc.createElement("tag");
+        newTag.setAttribute("k", k);
+        newTag.setAttribute("v", v);
+        elemNode.appendChild(newTag);
+      }
+      comment = `Add ${fromTag}=${options.tags?.[fromTag]} to ${ref.type}/${ref.id} #osm-wikidata-gcc`;
     } else {
       if (existingFromTag) {
         elemNode.removeChild(existingFromTag);
@@ -744,7 +756,7 @@ ${serializer.serializeToString(elemNode)}
   <changeset>
     <tag k="created_by" v="OSM x Wikidata GCC Linker (${appOrigin})"/>
     <tag k="comment" v="${this._escapeXml(comment)}"/>
-    <tag k="source" v="Wikidata; OpenStreetMap Quality Assurance"/>
+    <tag k="source" v="${this._escapeXml(options.source || "Wikidata; OpenStreetMap Quality Assurance")}"/>
     <tag k="hashtags" v="#osm-wikidata-gcc"/>
   </changeset>
 </osm>`;

@@ -31,6 +31,9 @@ TARGET_TAG_KEYS = (
 # Every kept object has `wikidata` or a TARGET_TAG_KEYS key; derived, never hand-maintained.
 FILTER_KEYS = ("wikidata",) + TARGET_TAG_KEYS
 
+# Kinds with brands or operators in NSI: pipeline/nsi.py needs all tags of these candidates.
+BRAND_KEYS = ("amenity", "shop", "leisure", "tourism", "office", "healthcare", "craft")
+
 
 def link_tags(tags) -> Tuple[str, str]:
     """(wikipedia, website) of an element without wikidata=*: the tags that can identify its item."""
@@ -39,6 +42,13 @@ def link_tags(tags) -> Tuple[str, str]:
         if not wikipedia and tags.get(f"wikipedia:{lang}"):
             wikipedia = f"{lang}:{tags.get(f'wikipedia:{lang}')}"
     return wikipedia, tags.get("website") or tags.get("contact:website") or ""
+
+
+def brand_tags_json(tags) -> str:
+    """All tags of a candidate that may be a brand's branch, else ''."""
+    if not any(k in tags for k in BRAND_KEYS):
+        return ""
+    return json.dumps({t.k: t.v for t in tags}, ensure_ascii=False)
 
 
 def assert_not_history_file(pbf_path: str) -> None:
@@ -121,9 +131,9 @@ def init_osm_db():
     )
     """)
 
-    # Caches made before 2026-12-29 lack the wikipedia and website columns: drop the table and scan again.
+    # Caches made before 2026-12-30 lack the wikipedia, website or tags_json column: drop the table and scan again.
     columns = {r[1] for r in cursor.execute("PRAGMA table_info(osm_candidates)")}
-    if columns and "wikipedia" not in columns:
+    if columns and "tags_json" not in columns:
         cursor.execute("DROP TABLE osm_candidates")
         cursor.execute("DELETE FROM meta WHERE key = 'pbf_mtime'")
 
@@ -140,6 +150,7 @@ def init_osm_db():
         main_val TEXT,
         wikipedia TEXT,
         website TEXT,
+        tags_json TEXT,
         PRIMARY KEY (osm_type, osm_id)
     )
     """)
@@ -190,7 +201,7 @@ class GCCPbfHandler(osmium.SimpleHandler):
 
         if self.candidate_batch:
             self.cursor.executemany("""
-            INSERT OR REPLACE INTO osm_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            INSERT OR REPLACE INTO osm_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
             """, self.candidate_batch)
             self.total_candidates += len(self.candidate_batch)
             self.candidate_batch.clear()
@@ -245,7 +256,7 @@ class GCCPbfHandler(osmium.SimpleHandler):
             self.candidate_batch.append((
                 'n', n.id, round(lat, 6), round(lon, 6),
                 name or "", name_ar or "", name_en or "",
-                main_k, main_v, *link_tags(tags)
+                main_k, main_v, *link_tags(tags), brand_tags_json(tags)
             ))
 
         if len(self.linked_batch) >= self.batch_size or len(self.candidate_batch) >= self.batch_size:
@@ -315,7 +326,7 @@ class GCCPbfHandler(osmium.SimpleHandler):
             self.candidate_batch.append((
                 'w', w.id, round(lat, 6), round(lon, 6),
                 name or "", name_ar or "", name_en or "",
-                main_k, main_v, *link_tags(tags)
+                main_k, main_v, *link_tags(tags), brand_tags_json(tags)
             ))
 
         if len(self.linked_batch) >= self.batch_size or len(self.candidate_batch) >= self.batch_size:

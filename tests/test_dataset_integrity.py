@@ -111,8 +111,10 @@ def test_reverse_dataset_schema(cc):
         assert required_keys.issubset(item.keys())
         assert item["osm_type"] in valid_osm_types
         assert isinstance(item["osm_id"], int)
-        # malformed_qid rows carry the raw OSM tag value, e.g. "q851"
-        assert item["subkind"] == "malformed_qid" or str(item["qid"]).startswith("Q")
+        if item["kind"] in ("no_item", "place_issue"):
+            assert item["qid"] == "" or item["qid"].startswith("Q")  # a place may have no item
+        elif item["subkind"] not in ("malformed_qid", "other_brand"):  # raw OSM tag values, e.g. "q851"
+            assert str(item["qid"]).startswith("Q")
         assert isinstance(item["confidence"], (int, float))
         assert 0.0 <= item["confidence"] <= 1.0
         assert isinstance(item["reasons"], list)

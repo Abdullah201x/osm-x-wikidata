@@ -49,8 +49,8 @@ class FeedbackRequest(BaseModel):
     osm_id: int = Field(..., gt=0, lt=2**63)
     # Not always a QID: a broken tag's value is free text from OSM, and a place without an item has none
     qid: str = Field(..., max_length=255)
-    kind: Literal["candidate", "missing_backlink", "broken_osm_tag", "conflict", "missing_tags", "no_item"]
-    reason: Literal["link_is_right", "wrong_fix", "not_same_place", "has_item", "not_notable", "other"]
+    kind: Literal["candidate", "missing_backlink", "broken_osm_tag", "conflict", "missing_tags", "no_item", "brand_tags", "place_issue"]
+    reason: Literal["link_is_right", "wrong_fix", "not_same_place", "has_item", "not_notable", "other_brand", "other"]
     withdraw: bool = False
 
 

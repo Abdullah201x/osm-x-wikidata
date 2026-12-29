@@ -135,6 +135,8 @@ kbd {
 .dot--review_gap { background: var(--gap); }
 .dot--missing_tags { background: var(--undermapped); }
 .dot--no_item { background: #fff; box-shadow: inset 0 0 0 3px var(--gap); }
+.dot--brand_tags { background: #fff; box-shadow: inset 0 0 0 3px var(--linked); }
+.dot--place_issue { background: #fff; box-shadow: inset 0 0 0 3px var(--candidate); }
 .dot--all { border: 3px solid var(--ink); }
 
 /* ---- Page ---- */
@@ -264,6 +266,8 @@ html[lang='ar'] .brand-sign p[lang='ar'], html[lang='en'] .brand-sign p[lang='en
 .ring--missing_backlink_low { stroke: var(--backlink-low); }
 .ring--review_gap, .ring--no_item { stroke: var(--gap); }
 .ring--missing_tags { stroke: var(--undermapped); }
+.ring--brand_tags { stroke: var(--linked); }
+.ring--place_issue { stroke: var(--candidate); }
 
 .candidate-poi-marker { display: grid; place-content: center; }
 .candidate-marker-pin, .cand-num-badge, .batch-index-badge { display: grid; flex: none; place-content: center; min-width: 26px; height: 26px; padding-top: 2px; border-radius: 6px; background: var(--ink); color: #fff; font: 700 13px/1 var(--font-sign); }

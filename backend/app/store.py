@@ -15,7 +15,7 @@ from app.config import DATA_DIR
 
 logger = logging.getLogger(__name__)
 
-KNOWN_KINDS = frozenset({"missing_backlink", "broken_osm_tag", "conflict", "review_gap", "missing_tags", "no_item"})
+KNOWN_KINDS = frozenset({"missing_backlink", "broken_osm_tag", "conflict", "review_gap", "missing_tags", "no_item", "brand_tags", "place_issue"})
 
 
 def _search_corpus(it: Dict[str, Any]) -> str:

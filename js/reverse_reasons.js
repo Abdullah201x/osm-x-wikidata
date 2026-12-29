@@ -1,7 +1,7 @@
 /**
  * Arabic wording for the Reverse QA reasons.
  *
- * pipeline/reverse_matcher.py writes the reasons as fixed English sentences into the
+ * pipeline/reverse_matcher.py, osm_gaps.py, brand_links.py and place_links.py write the reasons as fixed English sentences into the
  * datasets. Each pattern here matches one of them; keep the two files in step. A sentence
  * that is not listed is returned unchanged, so nothing is ever hidden.
  */
@@ -30,6 +30,16 @@ const ReverseReasons = (() => {
     // Optional queues
     [/^The linked Wikidata item has names this element lacks$/, "في عنصر ويكي بيانات المرتبط أسماء ناقصة في هذا المعلم"],
     [/^No similar Wikidata item within (\d+) km$/, "لا يوجد عنصر مشابه في ويكي بيانات ضمن $1 كم"],
+    // Brands
+    [/^The Name Suggestion Index lists this name as (.*)$/s, "هذا الاسم مسجّل في Name Suggestion Index باسم $1"],
+    [/^Only the first words of the name are the brand$/, "الكلمات الأولى فقط من الاسم هي اسم العلامة التجارية"],
+    [/^The current (\S+) is (.*)$/s, "قيمة $1 الحالية هي $2"],
+    [/^The index has replaced the current item$/, "استبدل الفهرس العنصر الحالي"],
+    // Places
+    [/^Another place with this name is (\d+) m away: (\S+) \(place=(\S+)\)$/, "مكان آخر بالاسم نفسه على بعد $1 م: $2 (place=$3)"],
+    [/^The two are linked to different items: (\S+) and (\S+)$/, "المكانان مرتبطان بعنصرين مختلفين: $1 و$2"],
+    [/^Only (\S+) is linked to an item: (\S+)$/, "$1 وحده مرتبط بعنصر: $2"],
+    [/^This place is the label of the boundary (\S+), which is linked to (\S+)$/, "هذا المكان هو تسمية الحدود $1 المرتبطة بالعنصر $2"],
     // Confidence
     [/^Exact name match \(including Arabic\/English or serial normalization\)$/, "تطابق تام في الاسم (بعد توحيد الكتابة العربية والإنجليزية والأرقام)"],
     [/^Strong name match \((\d+)% similarity\)$/, "تطابق قوي في الاسم (تشابه $1%)"],
