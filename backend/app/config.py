@@ -63,7 +63,7 @@ def get_import_allowlist() -> frozenset:
     ids = set()
     for part in os.environ.get("OSMWD_IMPORT_ALLOWLIST", "").split(","):
         part = part.strip()
-        if part.isdigit():
+        if part.isdecimal():
             ids.add(int(part))
     return frozenset(ids)
 

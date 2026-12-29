@@ -193,6 +193,10 @@ describe('Overpass query and search links', () => {
   it('builds the iD editor deep link', () => {
     expect(MappingTools.getIdEditorUrl(24.5, 46.5)).toBe('https://www.openstreetmap.org/edit?editor=id#map=19/24.5/46.5');
   });
+
+  it('opens iD on the element when the coordinates are unknown', () => {
+    expect(MappingTools.getIdEditorUrl(null, undefined, 'r7')).toBe('https://www.openstreetmap.org/edit?editor=id&relation=7');
+  });
 });
 
 describe('JOSM remote control', () => {
@@ -206,6 +210,13 @@ describe('JOSM remote control', () => {
     await MappingTools.josmLoadAndZoom(24, 46, 'n99');
     expect(fetchMock.mock.calls[0][0]).toContain('http://127.0.0.1:8111/load_and_zoom?');
     expect(fetchMock.mock.calls[0][0]).toContain('&select=node99');
+  });
+
+  it('loads the element itself when the coordinates are unknown', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+    await MappingTools.josmLoadAndZoom(null, undefined, 'r7');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:8111/load_object?objects=relation7');
   });
 
   it('loads the element with the wikidata tag through load_object', async () => {

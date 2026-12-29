@@ -20,14 +20,14 @@ from typing import Dict, FrozenSet, List, Any, Optional, Tuple, Set
 import requests
 
 from pipeline.config import PIPELINE_DIR, DATA_DIR, GCC_COUNTRIES, P31_ONTOLOGY
-from pipeline.arabic_normalizer import match_names_composite, normalize_arabic
+from pipeline.arabic_normalizer import match_names_composite
 from pipeline.physicality_filter import NON_MAPPABLE_P31
 from pipeline.country_boundaries import get_country_matcher
 from pipeline.jsonio import write_dataset
 from pipeline.brand_links import brand_finding
 from pipeline.nsi import load_nsi
 from pipeline.osm_gaps import ItemIndex, NEW_ITEM_KINDS, drop_known_names, missing_tags_finding, no_item_findings
-from pipeline.place_links import Place, duplicate_places, label_link
+from pipeline.place_links import Place, duplicate_places, label_link, names_by_script
 from pipeline.rejections import Rejection, describe_fix
 from pipeline.wikidata_fetcher import NO_COORDS_TABLE
 
@@ -859,6 +859,12 @@ class ReverseAnalyzer:
         # ---------------------------------------------------------
         # Category 2: Conflict (Multi-tag or ID mismatch)
         # ---------------------------------------------------------
+        # Benign: segments of one line share the item, and a relation owns the link of its members.
+        # Before the ID check, which would call every segment but the one Wikidata names a conflict.
+        bucket = multi_info["bucket"] if multi_info else None
+        if bucket == "split_linear_ways" or (bucket == "relation_with_members" and otype != "r"):
+            return findings
+
         # Wikidata ID collision check: Does Wikidata already point to a different OSM ID?
         wd_target_osm_ids = wd_entity.get(target_prop.lower(), [])
         if wd_target_osm_ids:
@@ -899,17 +905,8 @@ class ReverseAnalyzer:
 
         # Multi-tag classification check
         if multi_info:
-            bucket = multi_info["bucket"]
-            if bucket == "split_linear_ways":
-                # Benign OSM segmentation! Suppress P10689 to respect Wikidata Single-Value constraint
-                # Omit from errors
-                return findings
-            elif bucket == "relation_with_members":
-                # Benign: relation owns the backlink; suppress member ways/nodes
-                if otype != 'r':
-                    return findings
-            elif bucket == "place_node_plus_boundary_rel":
-                # Benign coexistence of place node and admin relation
+            if bucket in ("relation_with_members", "place_node_plus_boundary_rel"):
+                # Benign: the relation itself, or a place node next to its admin relation
                 pass
             elif bucket == "duplicate_poi_representation":
                 findings.append({
@@ -990,7 +987,7 @@ class ReverseAnalyzer:
         has_wd_coords = (wd_entity.get("lat") is not None and wd_entity.get("lon") is not None)
         has_wd_ar_label = bool(wd_entity.get("labels", {}).get("ar"))
         has_osm_coords = (obj["lat"] != 0.0 and obj["lon"] != 0.0)
-        has_osm_ar_name = bool(obj["name_ar"] or (obj["name"] and normalize_arabic(obj["name"])))
+        has_osm_ar_name = bool(names_by_script(obj["name"], obj["name_ar"], "")[0])
 
         gap_reasons = []
         if not has_wd_coords and has_osm_coords:
@@ -1031,8 +1028,7 @@ class ReverseAnalyzer:
         wd_ar = wd_labels.get("ar", "")
         wd_en = wd_labels.get("en", "")
 
-        osm_ar = osm_obj.get("name_ar") or osm_obj.get("name") or ""
-        osm_en = osm_obj.get("name_en") or ""
+        osm_ar, osm_en = names_by_script(osm_obj.get("name"), osm_obj.get("name_ar"), osm_obj.get("name_en"))
 
         # 1. Name match (up to 0.45)
         name_sim = match_names_composite(osm_ar, osm_en, wd_ar, wd_en)

@@ -327,6 +327,13 @@ it('the photo preview is a named button that opens the lightbox', () => {
   expect($('#image-lightbox-modal').style.display).toBe('flex');
 });
 
+it('the lightbox links to the Commons page of a file with reserved characters in its name', () => {
+  app.forward([place(1, 1, { 10: 'https://commons.wikimedia.org/wiki/Special:FilePath/Fort%20%231%3F.jpg' })]);
+  app.pick(0);
+  $('#inspector-content button.photo-zoom-btn').click();
+  expect($('#lightbox-commons-link').href).toBe('https://commons.wikimedia.org/wiki/File:Fort%20%231%3F.jpg');
+});
+
 describe('marking a suggestion as wrong', () => {
   const repair = (id = 1) => issue(id, { kind: 'conflict', suggested_fix: { target: 'osm', action: 'remove_tag', tag: 'wikidata' } });
   const reasons = () => [...document.querySelectorAll('[data-wrong-reason]')].map((b) => b.dataset.wrongReason);

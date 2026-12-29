@@ -770,7 +770,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
   const idBtn = document.getElementById("btn-reverse-id");
   if (idBtn) {
     idBtn.addEventListener("click", () => {
-      window.open(MappingTools.getIdEditorUrl(lat, lon), "_blank");
+      window.open(MappingTools.getIdEditorUrl(lat, lon, osmRef), "_blank");
     });
   }
 
@@ -1980,7 +1980,7 @@ function openImageLightbox(imageUrl, title, qid) {
     // If it's a commons file URL, extract file title
     const filename = highResUrl.substring(highResUrl.lastIndexOf("/") + 1);
     commonsLink.href = filename
-      ? `https://commons.wikimedia.org/wiki/File:${decodeURIComponent(filename)}`
+      ? `https://commons.wikimedia.org/wiki/File:${filename}`
       : `https://www.wikidata.org/wiki/${qid}`;
   }
 
@@ -2258,10 +2258,11 @@ function setupKeyboardShortcuts() {
         MappingTools.josmLoadAndZoom(lat, lon, osmRef);
       } else if (key === "i" || key === "I") {
         e.preventDefault();
-        window.open(MappingTools.getIdEditorUrl(lat, lon), "_blank");
+        window.open(MappingTools.getIdEditorUrl(lat, lon, osmRef), "_blank");
       } else if (key === "t" || key === "T") {
         e.preventDefault();
-        if (osmRef && qid) {
+        // The item of a brand_tags finding is the brand, which does not belong in wikidata=*
+        if (osmRef && qid && selectedItem.kind !== "brand_tags") {
           MappingTools.josmAddTags(osmRef, qid);
         }
       }

@@ -81,6 +81,7 @@ def test_one_account_cannot_fill_the_disk(client, monkeypatch):
     monkeypatch.setattr(feedback, "MAX_REPORTS_PER_USER", 1)
     assert post(client, REPORT).status_code == 200
     assert post(client, CANDIDATE).status_code == 403
+    assert post(client, {**REPORT, "reason": "other"}).status_code == 200, "changing a report adds none"
     assert post(client, CANDIDATE, uid=2).status_code == 200
 
 

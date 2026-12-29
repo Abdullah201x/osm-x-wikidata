@@ -677,3 +677,26 @@ def test_brand_item_of_an_unknown_class_moves_to_brand_wikidata(in_memory_dbs):
     [finding] = ReverseAnalyzer(*in_memory_dbs).audit_object(obj, _wd(["Q18654742"]), None, {"n1"})
     assert finding["subkind"] == "wrong_wikidata_key"
     assert finding["suggested_fix"]["to_tag"] == "brand:wikidata"
+
+
+@pytest.mark.parametrize("bucket_objects", [
+    [_obj("w", 1, "waterway", "river"), _obj("w", 2, "waterway", "river", lat=24.8)],
+    [_obj("r", 5, "", "", type="route"), _obj("w", 1, "highway", "primary"), _obj("w", 2, "highway", "primary", lat=24.8)],
+])
+def test_segments_are_no_conflict_when_wikidata_names_another_segment(in_memory_dbs, bucket_objects):
+    found = _audit_group(in_memory_dbs, bucket_objects, _wd(["Q4022"], p10689=["1"]))
+    assert found["w1"] == found["w2"] == []
+
+
+def test_latin_name_without_name_en_is_compared_with_the_english_label(in_memory_dbs):
+    entity = _wd(["Q16917"], labels={"ar": "برج المملكة", "en": "Kingdom Tower"})
+    findings = ReverseAnalyzer(*in_memory_dbs).audit_object(_obj("n", 1, name="Kingdom Tower"), entity, None, {"n1"})
+    [link] = [f for f in findings if f["kind"] == "missing_backlink"]
+    assert any(r.startswith("Exact name match") for r in link["reasons"])
+
+
+@pytest.mark.parametrize("name, gap", [("Kingdom Tower", False), ("برج المملكة", True)])
+def test_only_an_arabic_osm_name_shows_a_missing_arabic_label(in_memory_dbs, name, gap):
+    entity = _wd(["Q16917"], labels={"en": "Kingdom Tower"}, lat=24.7, lon=46.7)
+    findings = ReverseAnalyzer(*in_memory_dbs).audit_object(_obj("n", 1, name=name), entity, None, {"n1"})
+    assert any(f["subkind"] == "missing_ar_label" for f in findings) == gap

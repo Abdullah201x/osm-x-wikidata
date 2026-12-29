@@ -76,7 +76,10 @@ const MappingTools = {
     const delta = 0.002; // ~220m bounding box
     let url = `${this.JOSM_BASE}/load_and_zoom?left=${lon - delta}&right=${lon + delta}&top=${lat + delta}&bottom=${lat - delta}`;
     const ref = selectRef ? OsmAuth.parseOsmRef(selectRef) : null;
-    if (ref) {
+    if (ref && (!lat || !lon)) {
+      // Some relations have no known position: load the element itself
+      url = `${this.JOSM_BASE}/load_object?objects=${ref.type}${ref.id}`;
+    } else if (ref) {
       // e.g. "n12345" -> "node12345", "w987" -> "way987"
       url += `&select=${ref.type}${ref.id}`;
     }
@@ -115,7 +118,9 @@ const MappingTools = {
   /**
    * Generates direct link to OSM iD Editor.
    */
-  getIdEditorUrl(lat, lon) {
+  getIdEditorUrl(lat, lon, osmRef = null) {
+    const ref = (!lat || !lon) && osmRef ? OsmAuth.parseOsmRef(osmRef) : null;
+    if (ref) return `https://www.openstreetmap.org/edit?editor=id&${ref.type}=${ref.id}`;
     return `https://www.openstreetmap.org/edit?editor=id#map=19/${lat}/${lon}`;
   },
 
