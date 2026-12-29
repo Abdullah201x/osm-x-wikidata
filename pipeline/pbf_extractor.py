@@ -32,6 +32,15 @@ TARGET_TAG_KEYS = (
 FILTER_KEYS = ("wikidata",) + TARGET_TAG_KEYS
 
 
+def link_tags(tags) -> Tuple[str, str]:
+    """(wikipedia, website) of an element without wikidata=*: the tags that can identify its item."""
+    wikipedia = tags.get("wikipedia") or ""
+    for lang in ("ar", "en"):
+        if not wikipedia and tags.get(f"wikipedia:{lang}"):
+            wikipedia = f"{lang}:{tags.get(f'wikipedia:{lang}')}"
+    return wikipedia, tags.get("website") or tags.get("contact:website") or ""
+
+
 def assert_not_history_file(pbf_path: str) -> None:
     """Raise if the PBF is a full-history (.osh) file: duplicate IDs, deleted objects, 2x slower."""
     reader = osmium.io.Reader(pbf_path, osmium.osm.osm_entity_bits.NOTHING)
@@ -112,6 +121,12 @@ def init_osm_db():
     )
     """)
 
+    # Caches made before 2026-12-29 lack the wikipedia and website columns: drop the table and scan again.
+    columns = {r[1] for r in cursor.execute("PRAGMA table_info(osm_candidates)")}
+    if columns and "wikipedia" not in columns:
+        cursor.execute("DROP TABLE osm_candidates")
+        cursor.execute("DELETE FROM meta WHERE key = 'pbf_mtime'")
+
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS osm_candidates (
         osm_type TEXT NOT NULL,
@@ -123,6 +138,8 @@ def init_osm_db():
         name_en TEXT,
         main_key TEXT,
         main_val TEXT,
+        wikipedia TEXT,
+        website TEXT,
         PRIMARY KEY (osm_type, osm_id)
     )
     """)
@@ -173,7 +190,7 @@ class GCCPbfHandler(osmium.SimpleHandler):
 
         if self.candidate_batch:
             self.cursor.executemany("""
-            INSERT OR REPLACE INTO osm_candidates VALUES (?,?,?,?,?,?,?,?,?)
+            INSERT OR REPLACE INTO osm_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?)
             """, self.candidate_batch)
             self.total_candidates += len(self.candidate_batch)
             self.candidate_batch.clear()
@@ -228,7 +245,7 @@ class GCCPbfHandler(osmium.SimpleHandler):
             self.candidate_batch.append((
                 'n', n.id, round(lat, 6), round(lon, 6),
                 name or "", name_ar or "", name_en or "",
-                main_k, main_v
+                main_k, main_v, *link_tags(tags)
             ))
 
         if len(self.linked_batch) >= self.batch_size or len(self.candidate_batch) >= self.batch_size:
@@ -298,7 +315,7 @@ class GCCPbfHandler(osmium.SimpleHandler):
             self.candidate_batch.append((
                 'w', w.id, round(lat, 6), round(lon, 6),
                 name or "", name_ar or "", name_en or "",
-                main_k, main_v
+                main_k, main_v, *link_tags(tags)
             ))
 
         if len(self.linked_batch) >= self.batch_size or len(self.candidate_batch) >= self.batch_size:

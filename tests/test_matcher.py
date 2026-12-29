@@ -25,7 +25,14 @@ def test_osm_db(tmp_path, monkeypatch):
     CREATE TABLE osm_linked (
         osm_type TEXT,
         osm_id INTEGER,
-        qid TEXT PRIMARY KEY
+        qid TEXT PRIMARY KEY,
+        lat REAL DEFAULT 26.3,
+        lon REAL DEFAULT 50.4,
+        name TEXT,
+        name_ar TEXT,
+        name_en TEXT,
+        main_key TEXT,
+        main_val TEXT
     )
     """)
     cur.execute("""
@@ -38,17 +45,19 @@ def test_osm_db(tmp_path, monkeypatch):
         name_ar TEXT,
         name_en TEXT,
         main_key TEXT,
-        main_val TEXT
+        main_val TEXT,
+        wikipedia TEXT DEFAULT '',
+        website TEXT DEFAULT ''
     )
     """)
 
     # Linked item: Q100 linked to node 1000
-    cur.execute("INSERT INTO osm_linked VALUES ('node', 1000, 'Q100')")
+    cur.execute("INSERT INTO osm_linked (osm_type, osm_id, qid) VALUES ('node', 1000, 'Q100')")
 
     # Unlinked candidate: node 2000 near (26.2, 50.5)
     cur.execute("""
     INSERT INTO osm_candidates VALUES
-    ('node', 2000, 26.2001, 50.5001, 'مسجد النور', 'مسجد النور', 'Al Noor Mosque', 'amenity', 'place_of_worship')
+    ('node', 2000, 26.2001, 50.5001, 'مسجد النور', 'مسجد النور', 'Al Noor Mosque', 'amenity', 'place_of_worship', '', '')
     """)
 
     conn.commit()
@@ -191,7 +200,7 @@ def test_matcher_15_tuple_layout(test_osm_db):
 
 def test_matcher_reads_every_qid_of_a_multi_value_tag(test_osm_db):
     conn = sqlite3.connect(test_osm_db)
-    conn.executemany("INSERT INTO osm_linked VALUES (?, ?, ?)", [
+    conn.executemany("INSERT INTO osm_linked (osm_type, osm_id, qid) VALUES (?, ?, ?)", [
         ("way", 3000, "Q600; Q700"),
         ("way", 3001, "Q100;Q800"),
     ])
@@ -202,3 +211,46 @@ def test_matcher_reads_every_qid_of_a_multi_value_tag(test_osm_db):
     result = match_country_items("BH", [{"qid": q, **base} for q in ("Q100", "Q600", "Q700")])
     # Q100 keeps the element that carries it alone
     assert [(i[4], i[8]) for i in result["items"]] == [(2, "node1000"), (2, "way3000"), (2, "way3000")]
+
+
+def _item(qid, lat=None, lon=None, p31="Q532", **extra):
+    return {"qid": qid, "lat": lat, "lon": lon, "cat": 1, "p31": p31, "name_ar": "", "name_en": "",
+            "wikipedia_en": "", "near_lat": 26.1, "near_lon": 50.5, "near_en": "Southern Governorate", **extra}
+
+
+@pytest.fixture
+def places(test_osm_db, monkeypatch):
+    conn = sqlite3.connect(test_osm_db)
+    conn.executemany("INSERT INTO osm_candidates VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+        ("n", 1, 26.0, 50.5, "الزلاق", "", "Zallaq", "place", "village", "ar:الزلاق", ""),
+        ("n", 2, 26.1, 50.5, "الدور", "", "Ad Dur", "place", "village", "", ""),
+        ("w", 3, 26.2, 50.6, "متحف", "", "Museum", "tourism", "museum", "", ""),
+    ])
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr("pipeline.matcher.resolve_articles", lambda articles: {("ar", "الزلاق"): "Q1"})
+
+
+def test_items_without_coordinates_are_published_only_with_an_element(places):
+    result = match_country_items("BH", [], [
+        _item("Q1", name_en="Zallaq"), _item("Q2", name_ar="الدور"), _item("Q3", p31="Q33506", name_en="Museum", osm_id="w3"),
+        _item("Q4", name_ar="قرية أخرى"), _item("Q100", name_en="Linked"),
+    ])
+    assert [(i[0], i[1], i[4], i[8]) for i in result["items"]] == [
+        (1, 26.0, 1, "n1"), (2, 26.1, 1, "n2"), (3, 26.2, 1, "w3"), (100, 26.3, 2, "node1000")]
+    assert {q: e["via"] for q, e in result["match_evidence"].items()} == {"Q1": "wikipedia", "Q2": "region", "Q3": "osm_id"}
+    assert result["match_evidence"]["Q2"] == {"via": "region", "no_coords": True, "near_en": "Southern Governorate"}
+    assert result["counts"]["candidates"] == 3 and result["counts"]["missing"] == 0
+
+
+def test_an_article_beats_distance_but_not_a_link_that_is_too_far_away(places):
+    near, far = (match_country_items("BH", [_item("Q1", lat, 50.5, name_en="Zallaq")])["items"][0] for lat in (26.05, 26.3))
+    assert near[4] == 1 and near[8] == "n1" and "% Match" not in near[9]
+    assert far[4] == 0
+
+
+@pytest.mark.parametrize("rejected, status", [
+    (("n1", "Q1", "candidate", "link"), None), (("n1", "Q9", "candidate", "link"), 1)])
+def test_a_rejected_candidate_is_not_suggested_again(places, rejected, status):
+    items = match_country_items("BH", [], [_item("Q1", name_en="Z")], frozenset({rejected}))["items"]
+    assert [i[4] for i in items] == ([] if status is None else [status])

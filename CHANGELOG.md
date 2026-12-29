@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added: more ways to link (2026-12-29)
+- Candidates no longer depend on distance and name alone. An OSM element that shares the item's Wikipedia article or website, or that the item names by its OSM id, is suggested directly. The place panel says which evidence was used.
+- Wikidata items without coordinates are matched too: by the evidence above, or for settlements by a name that is unique in their region. They appear only when an OSM element was found, at its position.
+- Reverse QA has two new optional queues. "Names missing in OSM" shows the linked item's name as a hint to check on a sign or in another allowed source; no button copies it. "Places without a Wikidata item" searches Wikidata live and opens a blank item.
+- A suggestion that two mappers marked as wrong is no longer published.
+
+### Removed: copying coordinates from OSM to Wikidata (2026-12-29)
+- The two buttons that added an element's coordinates (P625) to its Wikidata item are gone. OSM's licence (ODbL) requires attribution and share-alike, which Wikidata's CC0 cannot carry. A missing position is now only noted.
+- For places already in OSM, the tag proposal holds only `wikidata=*`. Names and other values from Wikidata need a source check first.
+- A region (P131) that a mapper picks no longer cites OSM as its source.
+- `docs/OSM_IMPORT_GUIDELINES.md` no longer says that CC0 alone makes Wikidata data fit for OSM.
+
 ### Added: mark a suggestion as wrong (2026-12-29)
 - Reverse QA findings and link candidates have an "Is this suggestion wrong?" panel. A mapper logged in to OSM picks a reason; the report is saved and the suggestion leaves their list, with an undo. A rejected candidate also leaves the upload batch.
 - `POST /api/v1/feedback` stores one report per mapper and suggestion. `GET /api/v1/feedback` lists the totals without user ids. Reports live in SQLite on the new `osmwd-feedback` volume; without it the API answers 503 and the page says that nothing was saved.

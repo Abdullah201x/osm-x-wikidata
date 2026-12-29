@@ -47,10 +47,10 @@ CREATE TABLE IF NOT EXISTS reports (
 class FeedbackRequest(BaseModel):
     osm_type: Literal["n", "w", "r"]
     osm_id: int = Field(..., gt=0, lt=2**63)
-    # Not always a QID: a broken tag's value is free text from OSM
-    qid: str = Field(..., min_length=1, max_length=255)
-    kind: Literal["candidate", "missing_backlink", "broken_osm_tag", "conflict"]
-    reason: Literal["link_is_right", "wrong_fix", "not_same_place", "other"]
+    # Not always a QID: a broken tag's value is free text from OSM, and a place without an item has none
+    qid: str = Field(..., max_length=255)
+    kind: Literal["candidate", "missing_backlink", "broken_osm_tag", "conflict", "missing_tags", "no_item"]
+    reason: Literal["link_is_right", "wrong_fix", "not_same_place", "has_item", "not_notable", "other"]
     withdraw: bool = False
 
 
@@ -99,9 +99,12 @@ def _list() -> List[Dict[str, Any]]:
 
 
 def _describe_fix(fix: Optional[Dict[str, Any]]) -> str:
-    """What the mapper rejected; kept because the next data refresh may suggest something else."""
+    """What the mapper rejected; kept because the next data refresh may suggest something else.
+
+    pipeline/rejections.py compares this text: keep the two in step."""
     fix = fix or {}
-    return " ".join(str(v) for v in (fix.get("action"), fix.get("to_tag") or fix.get("property"), fix.get("value")) if v)
+    tags = (f"{k}={v}" for k, v in (fix.get("tags") or {}).items())
+    return " ".join(str(v) for v in (fix.get("action"), fix.get("to_tag") or fix.get("property"), fix.get("value"), *tags) if v)
 
 
 @router.post("/feedback")

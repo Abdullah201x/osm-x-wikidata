@@ -5,6 +5,7 @@ Categorizes linked objects into 4 actionable queues:
 2. broken_osm_tag: Malformed QIDs, redirects, deleted entities, and wrong-key migrations (Q5 -> name:etymology:wikidata).
 3. conflict: Multi-tagged QIDs (5 pre-classified buckets) and Wikidata ID collisions.
 4. review_gap: Informational gaps (missing coordinates or missing Arabic label on Wikidata).
+5. missing_tags, no_item: names an element lacks, and places without an item (pipeline/osm_gaps.py).
 """
 
 import os
@@ -13,7 +14,7 @@ import json
 import time
 import math
 import sqlite3
-from typing import Dict, List, Any, Optional, Tuple, Set
+from typing import Dict, FrozenSet, List, Any, Optional, Tuple, Set
 import requests
 
 from pipeline.config import PIPELINE_DIR, DATA_DIR, GCC_COUNTRIES, P31_ONTOLOGY
@@ -21,6 +22,9 @@ from pipeline.arabic_normalizer import match_names_composite, normalize_arabic
 from pipeline.physicality_filter import NON_MAPPABLE_P31
 from pipeline.country_boundaries import get_country_matcher
 from pipeline.jsonio import write_dataset
+from pipeline.osm_gaps import ItemIndex, NEW_ITEM_KINDS, drop_known_names, missing_tags_finding, no_item_findings
+from pipeline.rejections import Rejection, describe_fix
+from pipeline.wikidata_fetcher import NO_COORDS_TABLE
 
 WIKIDATA_CACHE_DB = os.path.join(PIPELINE_DIR, "wikidata_cache.db")
 OSM_CACHE_DB = os.environ.get("OSM_CACHE_DB") or os.path.join(PIPELINE_DIR, "osm_cache.db")
@@ -465,6 +469,32 @@ class ReverseAnalyzer:
                 })
 
         return matched_objects
+
+    def forward_items(self) -> Dict[str, Dict[str, Any]]:
+        """Names and positions by QID from wikidata_cache, which the forward pass fills before reverse QA runs."""
+        cursor = self.wd_conn.cursor()
+        if not cursor.execute("SELECT 1 FROM sqlite_master WHERE name = 'wikidata_cache'").fetchone():
+            return {}
+        keys = ("qid", "lat", "lon", "name_ar", "name_en")
+        return {r[0]: dict(zip(keys, r)) for r in cursor.execute(f"SELECT {', '.join(keys)} FROM wikidata_cache")}
+
+    def find_places_without_item(self, country: str, items: Dict[str, Dict[str, Any]], skip: Set[str]) -> List[Dict]:
+        """no_item findings for the country. `skip`: elements the forward pass already suggests for an item."""
+        if not items:
+            return []  # without Wikidata's items every place would look new
+        known = [(i["lat"], i["lon"], i["name_ar"], i["name_en"]) for i in items.values()]
+        if self.wd_conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (NO_COORDS_TABLE,)).fetchone():
+            for (text,) in self.wd_conn.execute(f"SELECT items FROM {NO_COORDS_TABLE}"):
+                known += [(None, None, i["name_ar"], i["name_en"]) for i in json.loads(text)]
+        # A linked element of the same name (the boundary of a town) is this place's item under another element
+        known += self.osm_conn.execute("SELECT lat, lon, COALESCE(NULLIF(name_ar, ''), name), name_en FROM osm_linked").fetchall()
+        kinds = " OR ".join("(main_key = ? AND main_val = ?)" for _ in NEW_ITEM_KINDS)
+        rows = self.osm_conn.execute(f"""
+        SELECT osm_type, osm_id, lat, lon, name, name_ar, name_en, main_key, main_val FROM osm_candidates
+        WHERE ({kinds}) ORDER BY osm_type, osm_id
+        """, [v for pair in NEW_ITEM_KINDS for v in pair]).fetchall()
+        rows = [r for r in rows if self.country_matcher.resolve_country(r[2], r[3], osm_tags={}, wd_item=None) == country]
+        return drop_known_names(no_item_findings(rows, ItemIndex(known), skip), GCC_COUNTRIES[country]["qid"])
 
     def _wikidata_coords(self, qids: Set[Optional[str]]) -> Dict[str, Dict[str, float]]:
         """Coordinates by QID from wikidata_cache, which the forward pass fills before reverse QA runs."""
@@ -1077,10 +1107,14 @@ class ReverseAnalyzer:
 
 def run_reverse_analysis(
     country_code: str,
-    force_refresh_wikidata: bool = False
+    force_refresh_wikidata: bool = False,
+    rejections: FrozenSet[Rejection] = frozenset(),
+    suggested_refs: Set[str] = frozenset(),
 ) -> Dict[str, Any]:
     """
     Executes reverse analysis for a specific country and writes data/reverse_<cc>.json.
+    `rejections` are findings that mappers marked as wrong; `suggested_refs` are the elements the forward
+    pass suggests for an item.
     """
     country_code = country_code.lower()
     c_upper = country_code.upper()
@@ -1122,9 +1156,16 @@ def run_reverse_analysis(
         "broken_osm_tag": 0,
         "conflict": 0,
         "review_gap": 0,
+        "missing_tags": 0,
+        "no_item": 0,
         "unverified": 0  # no Wikidata answer, so no verdict; validate_data blocks a large share
     }
 
+    def rejected(f):
+        fix = describe_fix(f["suggested_fix"])
+        return (f"{f['osm_type']}{f['osm_id']}", f["qid"], f["kind"], fix) in rejections
+
+    forward_items = analyzer.forward_items()
     for obj in objects:
         raw_q = obj["qid"]
         norm_q = normalize_malformed_qid(raw_q) or raw_q
@@ -1134,7 +1175,16 @@ def run_reverse_analysis(
             counts["unverified"] += 1
 
         obj_findings = analyzer.audit_object(obj, ent, m_info, existing_osm_ids)
+        # Names are only compared over a link nothing speaks against
+        if ent and not m_info and raw_q in forward_items and not any(
+                f["kind"] in ("broken_osm_tag", "conflict") or f["subkind"] == "low_confidence" for f in obj_findings):
+            gap = missing_tags_finding(
+                obj, forward_items[raw_q], analyzer._format_osm_summary(obj), analyzer._format_wd_summary(ent))
+            if gap:
+                obj_findings.append(gap)
         for f in obj_findings:
+            if rejected(f):
+                continue
             kind = f["kind"]
             if kind == "missing_backlink":
                 counts["missing_backlink"] += 1
@@ -1150,7 +1200,13 @@ def run_reverse_analysis(
                 counts["conflict"] += 1
             elif kind == "review_gap":
                 counts["review_gap"] += 1
+            elif kind == "missing_tags":
+                counts["missing_tags"] += 1
             items.append(f)
+
+    new_items = [f for f in analyzer.find_places_without_item(c_upper, forward_items, suggested_refs) if not rejected(f)]
+    counts["no_item"] = len(new_items)
+    items.extend(new_items)
 
     osm_conn.close()
     wd_conn.close()

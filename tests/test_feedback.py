@@ -88,3 +88,12 @@ def test_one_account_cannot_fill_the_disk(client, monkeypatch):
 def test_without_storage_a_report_fails_loudly(client, monkeypatch, path):
     monkeypatch.setattr(config, "FEEDBACK_DB", path)
     assert post(client, REPORT).status_code == 503
+
+
+def test_a_place_without_an_item_can_be_reported(client, monkeypatch):
+    finding = {"osm_type": "n", "osm_id": 6, "qid": "", "kind": "no_item", "suggested_fix": {"action": "create_item"}}
+    monkeypatch.setattr(client.app.state.store, "reverse_datasets", {"sa": {"items": [finding]}})
+    body = {"osm_type": "n", "osm_id": 6, "qid": "", "kind": "no_item", "reason": "has_item"}
+    assert post(client, body).json() == {"status": "saved"}
+    assert [(r["qid"], r["reason"], r["fix"]) for r in listed(client)] == [("", "has_item", "create_item")]
+    assert post(client, {**CANDIDATE, "qid": ""}).status_code == 400

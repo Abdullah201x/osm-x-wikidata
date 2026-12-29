@@ -62,7 +62,8 @@ This workbench performs two fundamentally distinct operations. You must understa
 To ensure full compliance with OSMF policies when adding new features or systematically integrating external data, complete the following six steps in order:
 
 ### Step 1: Licensing & Provenance Verification
-* **License Compatibility**: OpenStreetMap is licensed under **ODbL 1.0**. Wikidata claims are released under **CC0 1.0 Universal** (Public Domain), which is legally compatible with ODbL.
+* **OSM to Wikidata: not allowed.** OpenStreetMap is licensed under **ODbL 1.0**, which requires attribution and share-alike. Wikidata's **CC0 1.0** has neither. Do not copy names, coordinates or other data from OSM into Wikidata, except data you surveyed yourself ([OSM Wiki](https://wiki.openstreetmap.org/wiki/Wikidata), [Wikidata](https://www.wikidata.org/wiki/Wikidata:OpenStreetMap)).
+* **Wikidata to OSM: check the source first.** CC0 alone is not enough. Part of Wikidata's content came from sources that OSM cannot use, and the EU database right can apply to systematic copying. Use a value only after you have checked where it came from, or confirm it yourself. Adding `wikidata=Q…` to an element is fine.
 * **The "Wikidata Coordinate Trap"**: Even though Wikidata's license is CC0, **many coordinates on Wikidata were originally copied from non-free sources** (such as Google Maps, copyrighted commercial directories, or coarse city-centroid geocoders).
 * **Strict Ground Truth Rule**: You must **NEVER** blindly trust Wikidata coordinates. Before creating any node in OpenStreetMap, you **must visually verify the physical building or feature on approved high-resolution aerial imagery** (Esri World Imagery, Bing Aerial, or Mapbox) or via local ground knowledge.
 * **Non-Physical Filter**: Ensure non-physical Wikidata items (events, disasters, battles, historical periods, and abstract administrative entities) are excluded. (This workbench includes a built-in physicality filter that automatically removes 6,200+ non-physical items).
@@ -119,7 +120,7 @@ I would like to propose a semi-automated conflation and assisted mapping project
 
 ### Project Summary:
 * **Scope**: GCC Countries (focusing primarily on Mosques, Heritage Sites, Healthcare, and Public Infrastructure).
-* **Source**: Wikidata (CC0), verified against authorized aerial imagery (Esri World Imagery, Bing Aerial) and local ground knowledge.
+* **Source**: Wikidata (CC0; the origin of each value is checked, because CC0 alone does not make it fit for OSM), verified against authorized aerial imagery (Esri World Imagery, Bing Aerial) and local ground knowledge.
 * **Tools**:
   - OSM × Wikidata GCC Workbench (https://github.com/Abdullah201x/osm-x-wikidata)
   - In-app OSM API 0.6 client with OAuth 2.0 PKCE (single-edit & batch queue staging)
@@ -153,7 +154,7 @@ Best regards,
 
 ### ملخص المشروع:
 * **النطاق**: دول الخليج العربي (التركيز على المساجد، المواقع التراثية والأثرية، المرافق الصحية، المنشآت العامة، والخدمات).
-* **مصدر البيانات**: ويكي بيانات (ترخيص CC0 متوافق مع ODbL)، مع التحقق البصري الإلزامي من الصور الجوية المعتمدة (Esri World Imagery / Bing Aerial).
+* **مصدر البيانات**: ويكي بيانات (ترخيص CC0، مع التحقق من مصدر كل قيمة لأن الترخيص وحده لا يكفي لاستخدامها في OSM)، مع التحقق البصري الإلزامي من الصور الجوية المعتمدة (Esri World Imagery / Bing Aerial).
 * **الأدوات المستخدمة**:
   - منصة العمل التفاعلية (OSM × Wikidata GCC Workbench): https://github.com/Abdullah201x/osm-x-wikidata
   - الربط المباشر عبر بروتوكول OAuth 2.0 PKCE وواجهة برمجة تطبيقات OSM (فردي ومجموعات مجمعة)
@@ -204,7 +205,7 @@ The objective of this project is to improve OpenStreetMap coverage across the si
 
 == Data Source & Licensing ==
 * '''Source''': Wikidata (SPARQL queries filtered by GCC country claims and coordinates).
-* '''License''': Creative Commons Zero (CC0 1.0 Universal) - Compatible with ODbL.
+* '''License''': Creative Commons Zero (CC0 1.0 Universal). CC0 alone does not make the data fit for OSM, so the origin of each value is checked before use.
 * '''Coordinate Verification''': All locations are manually cross-referenced against Esri World Imagery and Bing Aerial imagery before any element is created. No blind coordinate imports are permitted.
 
 == Tagging Schema ==

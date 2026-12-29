@@ -609,3 +609,49 @@ def test_relation_without_coordinates_gets_its_country_from_wikidata(in_memory_d
     backlink = next(f for f in findings if f["kind"] == "missing_backlink")
     assert backlink["wikidata"]["dist_m"] is None
     assert not any("Proximity" in r or "proximity" in r for r in backlink["reasons"])
+
+
+@pytest.fixture
+def bahrain_run(tmp_path, monkeypatch):
+    """run_reverse_analysis() for Bahrain: one linked village without name:en, one village without an item."""
+    from pipeline.wikidata_fetcher import NO_COORDS_TABLE
+    osm = sqlite3.connect(tmp_path / "osm.db")
+    osm.execute("""CREATE TABLE osm_linked (osm_type, osm_id, lat, lon, qid, name, name_ar, name_en, main_key, main_val, tags_json)""")
+    osm.execute("CREATE TABLE osm_relation_members (rel_id, member_type, member_id, role)")
+    osm.execute("CREATE TABLE osm_candidates (osm_type, osm_id, lat, lon, name, name_ar, name_en, main_key, main_val)")
+    osm.execute("INSERT INTO osm_linked VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+        "n", 1, 26.05, 50.49, "Q1", "الزلاق", "", "", "place", "village", '{"name": "الزلاق", "place": "village"}'))
+    osm.execute("INSERT INTO osm_candidates VALUES ('n', 2, 26.0, 50.55, 'الدور', '', 'Ad Dur', 'place', 'village')")
+    osm.commit()
+    osm.close()
+    wd = sqlite3.connect(tmp_path / "wd.db")
+    wd.execute("CREATE TABLE wikidata_cache (qid, lat, lon, name_ar, name_en, wikipedia_ar, wikipedia_en)")
+    wd.execute("INSERT INTO wikidata_cache VALUES ('Q1', 26.05, 50.49, 'الزلاق', 'Zallaq', '', '')")
+    wd.execute(f"CREATE TABLE {NO_COORDS_TABLE} (country_code, items)")
+    wd.commit()
+    wd.close()
+    monkeypatch.setattr(rm, "OSM_CACHE_DB", str(tmp_path / "osm.db"))
+    monkeypatch.setattr(rm, "WIKIDATA_CACHE_DB", str(tmp_path / "wd.db"))
+    monkeypatch.setattr(rm, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(rm, "drop_known_names", lambda findings, qid: findings)
+    monkeypatch.setattr(rm, "fetch_tagged_qids_batch", lambda qids, conn, **k: {"Q1": {
+        "qid": "Q1", "status": "active", "name_ar": "الزلاق", "name_en": "Zallaq", "p31": ["Q532"],
+        "p11693": ["1"], "p10689": [], "p402": [], "lat": 26.05, "lon": 50.49}})
+
+    def run(**kwargs):
+        result = rm.run_reverse_analysis("bh", **kwargs)
+        extra = [(f["kind"], f["osm_id"]) for f in result["items"] if f["kind"] in ("missing_tags", "no_item")]
+        assert (result["counts"]["missing_tags"], result["counts"]["no_item"]) == tuple(
+            sum(k == kind for k, _ in extra) for kind in ("missing_tags", "no_item"))
+        return extra
+    return run
+
+
+def test_missing_names_and_places_without_item_are_published(bahrain_run):
+    assert bahrain_run() == [("missing_tags", 1), ("no_item", 2)]
+
+
+def test_rejected_and_already_suggested_places_are_left_out(bahrain_run):
+    assert bahrain_run(
+        rejections=frozenset({("n1", "Q1", "missing_tags", "check_names name:ar=الزلاق name:en=Zallaq")}),
+        suggested_refs={"n2"}) == []

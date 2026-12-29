@@ -237,3 +237,26 @@ def test_event_named_after_a_mosque_is_not_a_mosque(cache, monkeypatch, classes)
         [item] = wf.fetch_country_wikidata("OM", force_refresh=force)
         assert item["p31"] == "Q1190554"
         assert not is_physical_mappable(item)[0]
+
+
+def test_items_without_coordinates_are_cached_for_a_failed_query(cache, monkeypatch):
+    row = _binding("Q5", "Dur")
+    row.pop("coords", None)
+    row.update({k: {"value": v} for k, v in {
+        "p31": "http://www.wikidata.org/entity/Q532", "name_ar": "الدور", "way": "77",
+        "near": "http://www.wikidata.org/entity/Q9", "near_en": "South", "near_coords": "Point(50.5 26.1)"}.items()})
+    monkeypatch.setattr(wf, "fetch_sparql", lambda q, *a, **k: [row])
+    [item] = wf.fetch_items_without_coords("BH", force_refresh=True)
+    assert (item["qid"], item["lat"], item["name_ar"], item["osm_id"]) == ("Q5", None, "الدور", "w77")
+    assert (item["near_lat"], item["near_lon"], item["near_en"]) == (26.1, 50.5, "South")
+
+    monkeypatch.setattr(wf, "fetch_sparql", lambda q, *a, **k: None)
+    assert wf.fetch_items_without_coords("BH", force_refresh=True) == [item]
+    assert wf.fetch_items_without_coords("QA", force_refresh=True) == []
+
+
+def test_two_regions_do_not_say_where_a_place_lies():
+    rows = [{"item": {"value": "x/Q5"}, "p31": {"value": "x/Q532"}, "near": {"value": f"x/{q}"},
+             "near_coords": {"value": f"Point(50 {lat})"}} for q, lat in (("Q1", 24), ("Q2", 25))]
+    [item] = wf._parse_items_without_coords("OM", rows)
+    assert item["near_lat"] is None

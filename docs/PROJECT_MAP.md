@@ -29,9 +29,12 @@ Concise index of where things live. Check here before searching the repository.
 - `country_boundaries.py` - GCC `admin_level=2` polygon extraction
 - `arabic_normalizer.py` - Arabic NLP normalization & string similarity
 - `physicality_filter.py` - Filters non-physical Wikidata items
+- `link_evidence.py` - Links without the model: OSM id, Wikipedia article, website, name in the region
 - `matcher.py` - Spatial join & candidate POI matcher
 - `ml_matcher.py`, `evaluate_matcher.py` - `HistGradientBoostingClassifier` conflation model & eval
 - `reverse_matcher.py` - Reverse QA classification & multi-tag conflict engine
+- `osm_gaps.py` - Reverse QA queues `missing_tags` and `no_item`
+- `rejections.py` - Reads the mappers' reports from `/api/v1/feedback` (keep in step with `feedback.py`)
 - `linkable.py`, `publish_filter.py`, `jsonio.py` - Dataset filtering & compact JSON export
 - `validate_data.py`, `progress.py` - Dataset validation & progress tracking
 

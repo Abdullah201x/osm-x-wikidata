@@ -38,6 +38,8 @@ struct Base {
     name_en: String,
     main_k: &'static str,
     main_v: String,
+    wikipedia: String,
+    website: String,
 }
 
 struct Row {
@@ -105,6 +107,20 @@ fn main_tag(tags: &Tags) -> (&'static str, String) {
     ("", String::new())
 }
 
+/// Mirrors `link_tags` in pbf_extractor.py.
+fn link_tags(tags: &Tags) -> (String, String) {
+    let mut wikipedia = first_nonempty(tags, &["wikipedia"]);
+    for (key, lang) in [("wikipedia:ar", "ar"), ("wikipedia:en", "en")] {
+        if wikipedia.is_empty() {
+            let title = first_nonempty(tags, &[key]);
+            if !title.is_empty() {
+                wikipedia = format!("{}:{}", lang, title);
+            }
+        }
+    }
+    (wikipedia, first_nonempty(tags, &["website", "contact:website"]))
+}
+
 /// Python `json.dumps(dict(tags), ensure_ascii=False)`: ", " / ": " separators, last
 /// duplicate value wins but keeps first position.
 fn tags_json(tags: &Tags) -> String {
@@ -169,7 +185,8 @@ fn make_row(ty: u8, id: i64, tags: &Tags, lat: f64, lon: f64) -> Option<Row> {
         return None;
     }
     let linked = wd.map(|q| (q.to_string(), tags_json(tags)));
-    Some(Row { ty, id, lat, lon, base: Base { name, name_ar, name_en, main_k, main_v }, linked })
+    let (wikipedia, website) = if linked.is_none() { link_tags(tags) } else { Default::default() };
+    Some(Row { ty, id, lat, lon, base: Base { name, name_ar, name_en, main_k, main_v, wikipedia, website }, linked })
 }
 
 /// Cheap pre-check so untagged / irrelevant ways skip the allocations above.
@@ -240,6 +257,7 @@ fn pass1(pbf: &Path) -> Result<Acc, String> {
                                 name_ar: get(&tags, "name:ar").unwrap_or("").to_string(),
                                 name_en: get(&tags, "name:en").unwrap_or("").to_string(),
                                 main_k, main_v,
+                                wikipedia: String::new(), website: String::new(),
                             },
                             linked: Some((wd.to_string(), tags_json(&tags))),
                         });
@@ -293,14 +311,14 @@ fn write_db(db: &Path, rows: &[Row], members: &[(i64, u8, i64, String)]) -> Resu
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     {
         let mut ins_l = tx.prepare("INSERT OR REPLACE INTO osm_linked VALUES (?,?,?,?,?,?,?,?,?,?,?)").map_err(|e| e.to_string())?;
-        let mut ins_c = tx.prepare("INSERT OR REPLACE INTO osm_candidates VALUES (?,?,?,?,?,?,?,?,?)").map_err(|e| e.to_string())?;
+        let mut ins_c = tx.prepare("INSERT OR REPLACE INTO osm_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?)").map_err(|e| e.to_string())?;
         let mut ins_m = tx.prepare("INSERT OR IGNORE INTO osm_relation_members VALUES (?,?,?,?)").map_err(|e| e.to_string())?;
         for r in rows {
             let ty = (r.ty as char).to_string();
             let b = &r.base;
             match &r.linked {
                 Some((qid, tj)) => ins_l.execute(params![ty, r.id, r.lat, r.lon, qid, b.name, b.name_ar, b.name_en, b.main_k, b.main_v, tj]),
-                None => ins_c.execute(params![ty, r.id, r.lat, r.lon, b.name, b.name_ar, b.name_en, b.main_k, b.main_v]),
+                None => ins_c.execute(params![ty, r.id, r.lat, r.lon, b.name, b.name_ar, b.name_en, b.main_k, b.main_v, b.wikipedia, b.website]),
             }
             .map_err(|e| format!("insert: {}", e))?;
         }
@@ -379,6 +397,14 @@ mod tests {
         let tags: Tags = vec![("shop", "mall"), ("amenity", "cafe")];
         assert_eq!(main_tag(&tags), ("amenity", "cafe".to_string()));
         assert_eq!(main_tag(&vec![("name", "x")]), ("", String::new()));
+    }
+
+    #[test]
+    fn link_tags_prefers_the_plain_keys() {
+        let tags: Tags = vec![("wikipedia:en", "B"), ("wikipedia:ar", "A"), ("contact:website", "c"), ("website", "w")];
+        assert_eq!(link_tags(&tags), ("ar:A".to_string(), "w".to_string()));
+        let plain: Tags = vec![("wikipedia:ar", "A"), ("wikipedia", "en:B")];
+        assert_eq!(link_tags(&plain), ("en:B".to_string(), String::new()));
     }
 
     #[test]
