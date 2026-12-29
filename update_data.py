@@ -221,6 +221,8 @@ def main():
             "review_gap": sum(rc.get("review_gap", 0) for rc in rev_counts_list),
             "missing_tags": sum(rc.get("missing_tags", 0) for rc in rev_counts_list),
             "no_item": sum(rc.get("no_item", 0) for rc in rev_counts_list),
+            "brand_tags": sum(rc.get("brand_tags", 0) for rc in rev_counts_list),
+            "place_issue": sum(rc.get("place_issue", 0) for rc in rev_counts_list),
         }
 
     summary["timings_s"] = {k: round(v, 1) for k, v in STAGE_TIMINGS.items()}

@@ -38,7 +38,7 @@ MAX_UNVERIFIED_RATIO = 0.2
 MISSING_QID_MIN_RISE = 50
 MISSING_QID_MAX_RATIO = 2
 
-REVERSE_KINDS = ("missing_backlink", "broken_osm_tag", "conflict", "review_gap", "missing_tags", "no_item")
+REVERSE_KINDS = ("missing_backlink", "broken_osm_tag", "conflict", "review_gap", "missing_tags", "no_item", "brand_tags", "place_issue")
 
 # The public (non-importer) dataset must stay small: every anonymous visitor downloads it.
 MAX_LINKABLE_BYTES = {"sa": 2 * 1024 * 1024}

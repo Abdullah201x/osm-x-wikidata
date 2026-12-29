@@ -406,7 +406,7 @@ function renderReverseSummaryStats() {
   });
 }
 
-const OPTIONAL_KINDS = new Set(["review_gap", "missing_tags", "no_item"]);
+const OPTIONAL_KINDS = new Set(["review_gap", "missing_tags", "no_item", "brand_tags", "place_issue"]);
 
 function applyReverseFilters() {
   // A shared link can set the kind too, so the key follows the filter, not the click.
@@ -492,6 +492,7 @@ function rememberPosition(item, list) {
 function isRepairableFix(fix) {
   if (fix.target !== "osm") return false;
   if (fix.action === "remove_tag") return true;
+  if (fix.action === "add_tags") return !!fix.tags?.[fix.tag];
   if (fix.action === "migrate_tag") return !!(fix.to_tag && fix.value);
   return ["replace_tag", "normalize_qid"].includes(fix.action) && !!(fix.to_qid || fix.value);
 }
@@ -531,6 +532,10 @@ function selectReverseItem(item, marker = null, skipFly = false) {
     kindLabel = t.kindMissingTags;
   } else if (item.kind === "no_item") {
     kindLabel = t.kindNoItem;
+  } else if (item.kind === "brand_tags") {
+    kindLabel = t.kindBrandTags;
+  } else if (item.kind === "place_issue") {
+    kindLabel = t.kindPlaceIssue;
   }
 
   // Reasons HTML list
@@ -593,6 +598,14 @@ function selectReverseItem(item, marker = null, skipFly = false) {
       } else if (fix.action === "check_names") {
         desc = `${t.actionCheckNames} ${Object.entries(fix.tags)
           .map(([k, v]) => `<br><code dir="ltr">${escapeHtml(k)}=<bdi>${escapeHtml(v)}</bdi></code>`).join("")}`;
+      } else if (repairable && fix.action === "add_tags") {
+        desc = `${t.actionAddTags} ${Object.entries(fix.tags)
+          .map(([k, v]) => `<br><code dir="ltr">${escapeHtml(k)}=<bdi>${escapeHtml(v)}</bdi></code>`).join("")}`;
+      } else if (fix.action === "merge_places") {
+        const other = OsmAuth.parseOsmRef(fix.value);
+        desc = `${t.actionMergePlaces} <a class="qid-link" href="https://www.openstreetmap.org/${other.type}/${other.id}" target="_blank" rel="noopener" dir="ltr">${other.type}/${other.id} ↗</a>`;
+      } else if (item.kind === "brand_tags") {
+        desc = `${repairable ? t.actionReplaceBrand : t.actionCheckBrand} <code dir="ltr">${escapeHtml(fix.tag)}=${escapeHtml(fix.value)}</code>`;
       }
       actionHtml = `
         <div class="reverse-action-card reverse-action-card--osm">
@@ -631,7 +644,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
         ${qid ? copyLinkButtonHtml(t) : ""}
       </div>
     </div>
-    ${linkPairHtml(qid, osmRef, { missing_backlink: "backlink", missing_tags: "linked", no_item: "missing" }[item.kind] || "broken")}
+    ${linkPairHtml(qid, osmRef, { missing_backlink: "backlink", missing_tags: "linked", no_item: "missing", brand_tags: "missing", place_issue: "missing" }[item.kind] || "broken")}
 
     <!-- Side by Side Details -->
     <div class="reverse-card-grid">
@@ -844,11 +857,16 @@ function selectReverseItem(item, marker = null, skipFly = false) {
       } else if (fix.action === "remove_tag") {
         repairType = "remove";
         opts.fromTag = fix.tag || "wikidata";
+      } else if (fix.action === "add_tags") {
+        repairType = "add";
+        opts.fromTag = fix.tag;
+        opts.tags = fix.tags;
       }
+      if (item.kind === "brand_tags") opts.source = "name-suggestion-index";
 
       // The dataset scan saw this value in `fromTag`; if the live element differs,
       // someone edited it since and the dialog blocks the repair.
-      opts.expectedValue = item.qid;
+      opts.expectedValue = fix.action === "add_tags" ? "" : item.qid;
 
       const idleHtml = osmRepairBtn.innerHTML;
       osmRepairBtn.disabled = true;

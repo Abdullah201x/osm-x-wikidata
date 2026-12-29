@@ -470,6 +470,51 @@ describe('the optional queues', () => {
   });
 });
 
+describe('brands and places', () => {
+  const add = (n, kind, tag, extra) => issue(n, {
+    kind, qid: 'Q9', suggested_fix: { target: 'osm', action: 'add_tags', tag, value: 'Q9', tags: { ...extra, [tag]: 'Q9' } } });
+  const brand = add(1, 'brand_tags', 'brand:wikidata', { brand: '<b>Kudu' });
+  const label = add(2, 'place_issue', 'wikidata');
+  const twin = issue(3, {
+    kind: 'place_issue', qid: '', suggested_fix: { target: 'review', action: 'merge_places', value: 'w77' } });
+  const other = issue(4, {
+    kind: 'brand_tags', suggested_fix: { target: 'review', action: 'review', tag: 'brand:wikidata', value: 'Q8' } });
+
+  it('show only when chosen', () => {
+    app.reverse([brand, label, issue(5)]);
+    expect(app.shown.map((i) => i.osm_id)).toEqual([5]);
+  });
+
+  it.each([[brand, 'brand:wikidata', 'name-suggestion-index'], [label, 'wikidata', undefined]])(
+    'the add button previews the tags against an element without them', async (finding, fromTag, source) => {
+      OsmAuth.isLoggedIn = () => true;
+      OsmAuth.previewOsmTagRepair = vi.fn(async () => ({}));
+      TagRepairDialog.open = vi.fn(async () => null);
+      app.reverse([finding]);
+      app.kind(finding.kind);
+      app.pick(0);
+      expect($('.reverse-action-card').textContent).toContain(`${fromTag}=Q9`);
+      $('#btn-osm-repair-tag').click();
+      await vi.waitFor(() => expect(TagRepairDialog.open).toHaveBeenCalled());
+      const [, type, opts] = OsmAuth.previewOsmTagRepair.mock.calls[0];
+      expect([type, opts.fromTag, opts.expectedValue, opts.source]).toEqual(['add', fromTag, '', source]);
+      expect(opts.tags).toEqual(finding.suggested_fix.tags);
+    });
+
+  it('a second place and a differing brand are for a person to judge', () => {
+    app.reverse([twin, other]);
+    app.kind('place_issue');
+    app.pick(0);
+    expect($('.reverse-action-card a').href).toBe('https://www.openstreetmap.org/way/77');
+    expect($('#btn-osm-repair-tag')).toBeNull();
+    app.kind('brand_tags');
+    app.pick(0);
+    expect($('.reverse-action-card').textContent).toContain('brand:wikidata=Q8');
+    expect($('#btn-osm-repair-tag')).toBeNull();
+    expect(document.querySelector('[data-wrong-reason="other_brand"]')).toBeTruthy();
+  });
+});
+
 it('a candidate found without the model says why', () => {
   app.forward([place(1, 1, { 9: 'الزلاق' })]);
   app.setEvidence({ Q1: { via: 'region', no_coords: true, near_en: 'South' } });

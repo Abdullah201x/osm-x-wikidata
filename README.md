@@ -40,6 +40,8 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
   * **Multi-Tag Conflict Engine (5 Buckets)**: Classifies multi-tagged QIDs into benign relations (e.g. Haramain Railway), linear segmented ways (Wadi Hanifah, Sheikh Zayed Rd), admin relations, duplicate POIs, and parent-admin copy-paste pollution (e.g. Jazan governorate tags pasted onto 60+ child villages).
   * **Names missing in OSM** (optional queue): Shows the linked item's `name:ar` or `name:en` as a hint to check on a sign or in another allowed source. No button copies it.
   * **Places without a Wikidata item** (optional queue): Cities, towns, villages, museums, universities, castles and forts. The app searches Wikidata live and opens a blank item.
+  * **Brands without a link** (optional queue): Branches whose brand or operator is in the [Name Suggestion Index](https://github.com/osmlab/name-suggestion-index) but lack its `brand:wikidata` or `operator:wikidata`. A preview shows the tags before they are added.
+  * **Duplicate places and unlinked labels** (optional queue): Settlements mapped twice within 500 m, and boundary labels without the boundary's item.
   * **Licences**: Nothing is copied from OSM (ODbL) to Wikidata (CC0) except the element's id. See [the import guidelines](docs/OSM_IMPORT_GUIDELINES.md#step-1-licensing--provenance-verification).
   * **Mappers' reports**: A suggestion that two mappers marked as wrong is left out of the next data update (`OSMWD_FEEDBACK_URL` sets the source).
 
@@ -128,6 +130,9 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 │   ├── osm_gaps.py           # Names missing in OSM & places without an item
 │   ├── pbf_extractor.py      # PBF scanner with SQLite caching (Rust binary if built, else pyosmium)
 │   ├── physicality_filter.py # Filter for non-physical Wikidata items
+│   ├── nsi.py                # Brand matcher of the Name Suggestion Index (nsi_index.json)
+│   ├── brand_links.py        # Branches without brand:wikidata
+│   ├── place_links.py        # Places mapped twice & unlinked boundary labels
 │   ├── rejections.py         # Suggestions that mappers marked as wrong
 │   ├── reverse_matcher.py    # Reverse QA classification & confidence engine
 │   └── wikidata_fetcher.py   # SPARQL client with backoff & SQLite caching

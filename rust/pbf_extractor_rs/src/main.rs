@@ -19,6 +19,9 @@ const TARGET_TAG_KEYS: [&str; 26] = [
     "military", "barrier",
 ];
 
+/// Mirrors `BRAND_KEYS` in pbf_extractor.py.
+const BRAND_KEYS: [&str; 7] = ["amenity", "shop", "leisure", "tourism", "office", "healthcare", "craft"];
+
 #[derive(Parser, Debug)]
 #[command(name = "pbf_extractor_rs", about = "Fast OSM PBF -> osm_cache.db scanner")]
 struct Cli {
@@ -48,8 +51,10 @@ struct Row {
     lat: f64,
     lon: f64,
     base: Base,
-    /// Some => linked row (qid, tags_json); None => candidate row
-    linked: Option<(String, String)>,
+    /// The QID of a linked row; None => candidate row
+    linked: Option<String>,
+    /// Empty for candidates that cannot be a brand's branch
+    tags_json: String,
 }
 
 struct WayPart {
@@ -184,9 +189,11 @@ fn make_row(ty: u8, id: i64, tags: &Tags, lat: f64, lon: f64) -> Option<Row> {
     if wd.is_none() && !is_cand {
         return None;
     }
-    let linked = wd.map(|q| (q.to_string(), tags_json(tags)));
+    let linked = wd.map(str::to_string);
+    let keep_tags = linked.is_some() || BRAND_KEYS.iter().any(|k| get(tags, k).is_some());
+    let tags_json = if keep_tags { tags_json(tags) } else { String::new() };
     let (wikipedia, website) = if linked.is_none() { link_tags(tags) } else { Default::default() };
-    Some(Row { ty, id, lat, lon, base: Base { name, name_ar, name_en, main_k, main_v, wikipedia, website }, linked })
+    Some(Row { ty, id, lat, lon, base: Base { name, name_ar, name_en, main_k, main_v, wikipedia, website }, linked, tags_json })
 }
 
 /// Cheap pre-check so untagged / irrelevant ways skip the allocations above.
@@ -259,7 +266,8 @@ fn pass1(pbf: &Path) -> Result<Acc, String> {
                                 main_k, main_v,
                                 wikipedia: String::new(), website: String::new(),
                             },
-                            linked: Some((wd.to_string(), tags_json(&tags))),
+                            linked: Some(wd.to_string()),
+                            tags_json: tags_json(&tags),
                         });
                         for m in r.members() {
                             let role = m.role().unwrap_or("").to_string();
@@ -311,14 +319,14 @@ fn write_db(db: &Path, rows: &[Row], members: &[(i64, u8, i64, String)]) -> Resu
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     {
         let mut ins_l = tx.prepare("INSERT OR REPLACE INTO osm_linked VALUES (?,?,?,?,?,?,?,?,?,?,?)").map_err(|e| e.to_string())?;
-        let mut ins_c = tx.prepare("INSERT OR REPLACE INTO osm_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?)").map_err(|e| e.to_string())?;
+        let mut ins_c = tx.prepare("INSERT OR REPLACE INTO osm_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").map_err(|e| e.to_string())?;
         let mut ins_m = tx.prepare("INSERT OR IGNORE INTO osm_relation_members VALUES (?,?,?,?)").map_err(|e| e.to_string())?;
         for r in rows {
             let ty = (r.ty as char).to_string();
             let b = &r.base;
             match &r.linked {
-                Some((qid, tj)) => ins_l.execute(params![ty, r.id, r.lat, r.lon, qid, b.name, b.name_ar, b.name_en, b.main_k, b.main_v, tj]),
-                None => ins_c.execute(params![ty, r.id, r.lat, r.lon, b.name, b.name_ar, b.name_en, b.main_k, b.main_v, b.wikipedia, b.website]),
+                Some(qid) => ins_l.execute(params![ty, r.id, r.lat, r.lon, qid, b.name, b.name_ar, b.name_en, b.main_k, b.main_v, r.tags_json]),
+                None => ins_c.execute(params![ty, r.id, r.lat, r.lon, b.name, b.name_ar, b.name_en, b.main_k, b.main_v, b.wikipedia, b.website, r.tags_json]),
             }
             .map_err(|e| format!("insert: {}", e))?;
         }
@@ -410,9 +418,13 @@ mod tests {
     #[test]
     fn make_row_linked_candidate_or_dropped() {
         let linked: Tags = vec![("wikidata", " Q1 "), ("name", "n")];
-        assert_eq!(make_row(b'n', 1, &linked, 24.0, 46.0).unwrap().linked.unwrap().0, "Q1");
+        assert_eq!(make_row(b'n', 1, &linked, 24.0, 46.0).unwrap().linked.unwrap(), "Q1");
         let cand: Tags = vec![("amenity", "cafe"), ("name:ar", "ar")];
-        assert!(make_row(b'n', 2, &cand, 24.0, 46.0).unwrap().linked.is_none());
+        let row = make_row(b'n', 2, &cand, 24.0, 46.0).unwrap();
+        assert!(row.linked.is_none());
+        assert_eq!(row.tags_json, "{\"amenity\": \"cafe\", \"name:ar\": \"ar\"}");
+        let road: Tags = vec![("highway", "service"), ("name", "n")];
+        assert_eq!(make_row(b'w', 5, &road, 24.0, 46.0).unwrap().tags_json, "");
         let unnamed: Tags = vec![("amenity", "cafe")];
         assert!(make_row(b'n', 3, &unnamed, 24.0, 46.0).is_none());
         let blank_wd: Tags = vec![("wikidata", "  ")];

@@ -6,6 +6,8 @@ Categorizes linked objects into 4 actionable queues:
 3. conflict: Multi-tagged QIDs (5 pre-classified buckets) and Wikidata ID collisions.
 4. review_gap: Informational gaps (missing coordinates or missing Arabic label on Wikidata).
 5. missing_tags, no_item: names an element lacks, and places without an item (pipeline/osm_gaps.py).
+6. brand_tags: branches without the brand:wikidata that the Name Suggestion Index has (pipeline/brand_links.py).
+7. place_issue: places mapped twice, and boundary labels without the boundary's item (pipeline/place_links.py).
 """
 
 import os
@@ -22,7 +24,10 @@ from pipeline.arabic_normalizer import match_names_composite, normalize_arabic
 from pipeline.physicality_filter import NON_MAPPABLE_P31
 from pipeline.country_boundaries import get_country_matcher
 from pipeline.jsonio import write_dataset
+from pipeline.brand_links import brand_finding
+from pipeline.nsi import load_nsi
 from pipeline.osm_gaps import ItemIndex, NEW_ITEM_KINDS, drop_known_names, missing_tags_finding, no_item_findings
+from pipeline.place_links import Place, duplicate_places, label_link
 from pipeline.rejections import Rejection, describe_fix
 from pipeline.wikidata_fetcher import NO_COORDS_TABLE
 
@@ -496,6 +501,50 @@ class ReverseAnalyzer:
         rows = [r for r in rows if self.country_matcher.resolve_country(r[2], r[3], osm_tags={}, wd_item=None) == country]
         return drop_known_names(no_item_findings(rows, ItemIndex(known), skip), GCC_COUNTRIES[country]["qid"])
 
+    def find_brand_tags(self, country: str) -> List[Dict]:
+        """brand_tags findings for the country."""
+        nsi = load_nsi()
+        south, west, north, east = GCC_COUNTRIES[country]["bbox"]
+        found = []
+        for table in ("osm_candidates", "osm_linked"):
+            rows = self.osm_conn.execute(f"""
+            SELECT osm_type, osm_id, lat, lon, name, name_ar, name_en, main_key, main_val, tags_json FROM {table}
+            WHERE tags_json <> '' AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? ORDER BY osm_type, osm_id
+            """, (south - 0.1, north + 0.1, west - 0.1, east + 0.1))
+            for row in rows:
+                finding = brand_finding(Place(*row[:9], qid="").summary, json.loads(row[9]), country, nsi)
+                # The exact country last: it is the slow check, and few rows get here
+                if finding and self.country_matcher.resolve_country(row[2], row[3]) == country:
+                    found.append(finding)
+        return found
+
+    def find_place_issues(self, country: str, linked: List[Dict[str, Any]], wd_entities: Dict[str, Dict[str, Any]],
+                          distrusted: Set[str]) -> List[Dict]:
+        """place_issue findings. `linked`: the country's linked objects; `distrusted`: those whose link is itself a finding."""
+        fields = ("osm_type", "osm_id", "lat", "lon", "name", "name_ar", "name_en", "main_key", "main_val")
+        places = {}
+        for obj in linked:
+            if obj["main_key"] == "place":
+                place = Place(*(obj[f] for f in fields), qid=obj["qid"])
+                places[place.ref] = place
+        for row in self.osm_conn.execute(f"SELECT {', '.join(fields)} FROM osm_candidates WHERE main_key = 'place'"):
+            if self.country_matcher.resolve_country(row[2], row[3]) == country:
+                place = Place(*row, qid="")
+                places[place.ref] = place
+        found = duplicate_places(places.values())
+        for obj in linked:
+            ent = wd_entities.get(obj["qid"])
+            if obj["osm_type"] != "r" or not ent or f"r{obj['osm_id']}" in distrusted:
+                continue
+            labels = self.osm_conn.execute(
+                "SELECT member_type, member_id FROM osm_relation_members WHERE rel_id = ? AND role = 'label'", (obj["osm_id"],)
+            ).fetchall()
+            if len(labels) == 1:
+                finding = label_link(obj, places.get(f"{labels[0][0]}{labels[0][1]}"), self._format_wd_summary(ent))
+                if finding:
+                    found.append(finding)
+        return found
+
     def _wikidata_coords(self, qids: Set[Optional[str]]) -> Dict[str, Dict[str, float]]:
         """Coordinates by QID from wikidata_cache, which the forward pass fills before reverse QA runs."""
         cursor = self.wd_conn.cursor()
@@ -750,8 +799,9 @@ class ReverseAnalyzer:
             any(c in BRAND_OPERATOR_CLASSES for c in p31_list)
             and not any(c in P31_ONTOLOGY for c in p31_list)
         )
-        if is_brand_class:
-            company_key = self._company_key(obj)
+        nsi_key = None if any(c in P31_ONTOLOGY for c in p31_list) else load_nsi().key_for(raw_qid, obj["tags"])
+        if is_brand_class or nsi_key:
+            company_key = nsi_key or self._company_key(obj)
             findings.append({
                 "osm_type": otype,
                 "osm_id": oid,
@@ -1158,6 +1208,8 @@ def run_reverse_analysis(
         "review_gap": 0,
         "missing_tags": 0,
         "no_item": 0,
+        "brand_tags": 0,
+        "place_issue": 0,
         "unverified": 0  # no Wikidata answer, so no verdict; validate_data blocks a large share
     }
 
@@ -1165,6 +1217,7 @@ def run_reverse_analysis(
         fix = describe_fix(f["suggested_fix"])
         return (f"{f['osm_type']}{f['osm_id']}", f["qid"], f["kind"], fix) in rejections
 
+    distrusted = set()
     forward_items = analyzer.forward_items()
     for obj in objects:
         raw_q = obj["qid"]
@@ -1175,6 +1228,8 @@ def run_reverse_analysis(
             counts["unverified"] += 1
 
         obj_findings = analyzer.audit_object(obj, ent, m_info, existing_osm_ids)
+        if any(f["kind"] in ("broken_osm_tag", "conflict") for f in obj_findings):
+            distrusted.add(f"{obj['osm_type']}{obj['osm_id']}")
         # Names are only compared over a link nothing speaks against
         if ent and not m_info and raw_q in forward_items and not any(
                 f["kind"] in ("broken_osm_tag", "conflict") or f["subkind"] == "low_confidence" for f in obj_findings):
@@ -1204,9 +1259,14 @@ def run_reverse_analysis(
                 counts["missing_tags"] += 1
             items.append(f)
 
-    new_items = [f for f in analyzer.find_places_without_item(c_upper, forward_items, suggested_refs) if not rejected(f)]
-    counts["no_item"] = len(new_items)
-    items.extend(new_items)
+    for kind, findings in (
+        ("no_item", analyzer.find_places_without_item(c_upper, forward_items, suggested_refs)),
+        ("brand_tags", analyzer.find_brand_tags(c_upper)),
+        ("place_issue", analyzer.find_place_issues(c_upper, objects, wd_entities, distrusted)),
+    ):
+        findings = [f for f in findings if not rejected(f)]
+        counts[kind] = len(findings)
+        items.extend(findings)
 
     osm_conn.close()
     wd_conn.close()

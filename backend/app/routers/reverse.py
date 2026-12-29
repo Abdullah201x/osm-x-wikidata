@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/v1", tags=["reverse"])
 def get_reverse_items(
     request: Request,
     cc: Literal["sa", "ae", "kw", "qa", "bh", "om"] = Query("sa", description="GCC Country Code (sa, ae, kw, qa, bh, om)"),
-    kind: Optional[str] = Query(None, description="Comma-separated kinds: missing_backlink, broken_osm_tag, conflict, review_gap, missing_tags, no_item"),
+    kind: Optional[str] = Query(None, description="Comma-separated kinds: missing_backlink, broken_osm_tag, conflict, review_gap, missing_tags, no_item, brand_tags, place_issue"),
     subkind: Optional[str] = Query(None, description="Specific subkind filter"),
     min_confidence: Optional[float] = Query(None, ge=0.0, le=1.0, description="Minimum confidence threshold (0.0 to 1.0)"),
     q: Optional[str] = Query(None, max_length=100, description="Search query matching QID, OSM ID, or Arabic/English name"),

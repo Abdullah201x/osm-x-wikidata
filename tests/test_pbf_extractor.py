@@ -168,12 +168,13 @@ def test_handler_node_linked_vs_candidate(tmp_path, monkeypatch):
     assert linked_rows[0][0] == 101
     assert linked_rows[0][1] == "Q12345"
 
-    cur.execute("SELECT osm_id, main_key, main_val FROM osm_candidates")
+    cur.execute("SELECT osm_id, main_key, main_val, tags_json FROM osm_candidates")
     cand_rows = cur.fetchall()
     assert len(cand_rows) == 1
     assert cand_rows[0][0] == 102
     assert cand_rows[0][1] == "amenity"
     assert cand_rows[0][2] == "hospital"
+    assert '"amenity": "hospital"' in cand_rows[0][3]
 
     conn.close()
 
@@ -403,6 +404,14 @@ def test_rust_python_parity_on_tiny_fixture():
         assert m and int(m.group(1)) > 0 and m.group(1) == m.group(2)
 
 
+def test_rust_and_python_brand_keys_stay_in_sync():
+    from pipeline.pbf_extractor import BRAND_KEYS
+    root = pathlib.Path(__file__).resolve().parent.parent
+    src = (root / "rust" / "pbf_extractor_rs" / "src" / "main.rs").read_text(encoding="utf-8")
+    listed = re.search(r"const BRAND_KEYS: \[&str; \d+\] = \[(.*?)\];", src, re.S).group(1)
+    assert tuple(re.findall(r'"([^"]+)"', listed)) == BRAND_KEYS
+
+
 def test_rust_and_python_bbox_stay_in_sync():
     """Both backends hard-code the GCC sanity bbox; fail loudly if they drift."""
     root = pathlib.Path(__file__).resolve().parent.parent
@@ -467,7 +476,7 @@ def test_a_cache_without_the_link_columns_is_scanned_again(tmp_path, monkeypatch
     conn.close()
     init_osm_db()
     conn = sqlite3.connect(tmp_path / "osm.db")
-    assert {"wikipedia", "website"} <= {r[1] for r in conn.execute("PRAGMA table_info(osm_candidates)")}
+    assert {"wikipedia", "website", "tags_json"} <= {r[1] for r in conn.execute("PRAGMA table_info(osm_candidates)")}
     assert conn.execute("SELECT COUNT(*) FROM meta").fetchone() == (0,)
     conn.close()
 
