@@ -21,7 +21,8 @@ def build(path: str = OUT) -> None:
         # Malformed QID is still kept for QA
         w.add_node(Node(id=2, location=(55.2708, 25.2048), tags={"name": "Bad QID", "wikidata": "not-a-qid", "amenity": "cafe"}))
         # Candidate POI (no wikidata)
-        w.add_node(Node(id=3, location=(50.5860, 26.2285), tags={"name": "Cafe", "name:en": "Cafe", "amenity": "cafe", "shop": "bakery"}))
+        w.add_node(Node(id=3, location=(50.5860, 26.2285), tags={"name": "Cafe", "name:en": "Cafe", "amenity": "cafe", "shop": "bakery",
+            "wikipedia:ar": "مقهى", "contact:website": "https://cafe.example/"}))
         # Untagged node (way vertex) and tagged-but-irrelevant node: both dropped as rows
         w.add_node(Node(id=10, location=(51.5310, 25.2854)))
         w.add_node(Node(id=11, location=(51.5320, 25.2854)))

@@ -95,6 +95,8 @@ def test_skip_reverse_keeps_the_last_reverse_counts(tmp_path, monkeypatch):
     monkeypatch.setattr(ud, "extract_pbf_to_cache", lambda *a, **k: (1, 1))
     monkeypatch.setattr(ud, "extract_and_cache_gcc_boundaries", lambda *a, **k: None)
     monkeypatch.setattr(ud, "fetch_country_wikidata", lambda *a, **k: [])
+    monkeypatch.setattr(ud, "fetch_items_without_coords", lambda *a, **k: [])
+    monkeypatch.setattr(ud, "fetch_rejections", frozenset)
     monkeypatch.setattr(ud, "match_country_items", lambda *a: {
         "counts": {"total": 0, "missing": 0, "candidates": 0, "linked": 0}, "items": []})
     monkeypatch.setattr(ud, "run_reverse_analysis", lambda *a, **k: {

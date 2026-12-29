@@ -43,6 +43,7 @@ Object.defineProperty(window, "currentLang", { get: () => currentLang });
 Object.defineProperty(window, "currentCountry", { get: () => currentCountry });
 Object.defineProperty(window, "currentMode", { get: () => currentMode });
 
+
 // Arabic uses the short, everyday names; Intl gives the long official form ("المملكة العربية السعودية").
 const COUNTRY_NAMES_AR = { SA: "السعودية", AE: "الإمارات", KW: "الكويت", QA: "قطر", OM: "عُمان", BH: "البحرين" };
 
@@ -405,6 +406,8 @@ function renderReverseSummaryStats() {
   });
 }
 
+const OPTIONAL_KINDS = new Set(["review_gap", "missing_tags", "no_item"]);
+
 function applyReverseFilters() {
   // A shared link can set the kind too, so the key follows the filter, not the click.
   document.querySelectorAll(".reverse-filter-btn").forEach(b => {
@@ -439,8 +442,8 @@ function applyReverseFilters() {
     if (activeReverseKind !== "all") {
       if (it.kind !== activeReverseKind) continue;
     } else {
-      // In "all", suppress review_gap by default unless explicitly chosen
-      if (it.kind === "review_gap") continue;
+      // "All" means all problems; the optional queues show only when chosen
+      if (OPTIONAL_KINDS.has(it.kind)) continue;
     }
 
     // 2. Confidence filter for missing_backlink
@@ -524,6 +527,10 @@ function selectReverseItem(item, marker = null, skipFly = false) {
     kindLabel = t.kindConflict;
   } else if (item.kind === "review_gap") {
     kindLabel = t.kindReviewGap;
+  } else if (item.kind === "missing_tags") {
+    kindLabel = t.kindMissingTags;
+  } else if (item.kind === "no_item") {
+    kindLabel = t.kindNoItem;
   }
 
   // Reasons HTML list
@@ -560,6 +567,22 @@ function selectReverseItem(item, marker = null, skipFly = false) {
           </div>
         </div>
       `;
+    } else if (fix.action === "create_item") {
+      actionHtml = `
+        <div class="reverse-action-card">
+          <div class="reverse-action-header">${t.labelSuggestedFix} ${t.actionCreateItem}</div>
+          <div class="rv-desc">${t.createItemDesc}</div>
+          <div class="rv-desc" id="existing-items" aria-live="polite">${t.searchingWikidata}</div>
+          <div class="rv-btn-row">
+            <a href="${escapeHtml(MappingTools.getWikidataSearchUrl(osm.name_ar))}" target="_blank" rel="noopener" class="btn rv-btn">
+              ${icon("search")} ${t.btnSearchWikidata} ↗
+            </a>
+            <a href="https://www.wikidata.org/wiki/Special:NewItem" target="_blank" rel="noopener" class="btn rv-btn">
+              ${t.btnCreateItem} ↗
+            </a>
+          </div>
+        </div>
+      `;
     } else {
       const repairable = isRepairableFix(fix);
       let desc = repairable ? t.actionReplaceTag : t.actionManualReview;
@@ -567,6 +590,9 @@ function selectReverseItem(item, marker = null, skipFly = false) {
         desc = `${t.actionMigrateTag}: <code>${escapeHtml(fix.from_tag)}</code> ➔ <code>${escapeHtml(fix.to_tag)}=${escapeHtml(fix.value)}</code>`;
       } else if (fix.action === "remove_tag") {
         desc = `${t.actionRemoveTag}: <code>${escapeHtml(fix.tag)}</code>`;
+      } else if (fix.action === "check_names") {
+        desc = `${t.actionCheckNames} ${Object.entries(fix.tags)
+          .map(([k, v]) => `<br><code dir="ltr">${escapeHtml(k)}=<bdi>${escapeHtml(v)}</bdi></code>`).join("")}`;
       }
       actionHtml = `
         <div class="reverse-action-card reverse-action-card--osm">
@@ -602,10 +628,10 @@ function selectReverseItem(item, marker = null, skipFly = false) {
       </div>
       <div class="status-badge-container">
         <span class="badge"><i class="dot dot--${escapeHtml(item.kind)}" aria-hidden="true"></i>${escapeHtml(kindLabel)}</span>
-        ${copyLinkButtonHtml(t)}
+        ${qid ? copyLinkButtonHtml(t) : ""}
       </div>
     </div>
-    ${linkPairHtml(qid, osmRef, item.kind === "missing_backlink" ? "backlink" : "broken")}
+    ${linkPairHtml(qid, osmRef, { missing_backlink: "backlink", missing_tags: "linked", no_item: "missing" }[item.kind] || "broken")}
 
     <!-- Side by Side Details -->
     <div class="reverse-card-grid">
@@ -621,6 +647,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
       <div class="reverse-elem-box">
         <h3>${t.labelWdEntity}</h3>
         <table class="meta-table">
+          ${qid ? "" : `<tr><td>${t.noWikidataItem}</td></tr>`}
           ${wd.name_ar ? `<tr><td>${t.lblArabic}</td><td><strong>${escapeHtml(wd.name_ar)}</strong></td></tr>` : ""}
           ${wd.name_en ? `<tr><td>${t.lblEnglish}</td><td>${escapeHtml(wd.name_en)}</td></tr>` : ""}
           ${wd.dist_m !== undefined && wd.dist_m !== null ? `<tr><td>${t.lblDistance}</td><td><code>${wd.dist_m}m</code></td></tr>` : ""}
@@ -630,7 +657,7 @@ function selectReverseItem(item, marker = null, skipFly = false) {
 
     <!-- Reasons & Matching -->
     <div class="reverse-reasons-wrap">
-      <h3>${t.labelReasons} (${escapeHtml(i18n("confidencePct", { n: Math.round((item.confidence || 0) * 100) }))})</h3>
+      <h3>${t.labelReasons}${["missing_tags", "no_item"].includes(item.kind) ? "" : ` (${escapeHtml(i18n("confidencePct", { n: Math.round((item.confidence || 0) * 100) }))})`}</h3>
       <ul class="reverse-reasons-list">
         ${reasonsListHtml || `<li>${t.noExtraNotes}</li>`}
       </ul>
@@ -646,9 +673,9 @@ function selectReverseItem(item, marker = null, skipFly = false) {
         <a href="${osmUrl}" target="_blank" rel="noopener" class="btn rv-btn rv-btn-ghost rv-link-btn">
           ${t.viewInOsm} ↗
         </a>
-        <a href="${wdUrl}" target="_blank" rel="noopener" class="btn rv-btn rv-btn-ghost rv-link-btn">
+        ${qid ? `<a href="${wdUrl}" target="_blank" rel="noopener" class="btn rv-btn rv-btn-ghost rv-link-btn">
           ${t.viewInWikidata} ↗
-        </a>
+        </a>` : ""}
       </div>
     </div>
   `;
@@ -657,6 +684,8 @@ function selectReverseItem(item, marker = null, skipFly = false) {
   wireCopyLinkButton(t);
   SuggestionFeedback.wire(panel, item, refreshViewAfterFeedback);
   updateUrlHash();
+
+  if (item.suggested_fix?.action === "create_item") showItemsOfSameName(item);
 
   const copyQsBtn = document.getElementById("btn-copy-qs-line");
   if (copyQsBtn && item.suggested_fix) {
@@ -694,8 +723,6 @@ function selectReverseItem(item, marker = null, skipFly = false) {
             qid: item.qid,
             osmType: fullOsmType,
             osmId,
-            lat,
-            lon,
             missingConstraints: missing,
             unreferencedClaims: unref
           });
@@ -769,25 +796,8 @@ function selectReverseItem(item, marker = null, skipFly = false) {
         });
         const missing = result.missingConstraints || [];
         if (missing.length > 0) {
-          const coordLat = result.osmCoords?.lat ?? lat;
-          const coordLon = result.osmCoords?.lon ?? lon;
-          const canAddP625 = missing.includes("P625") && Number.isFinite(Number(coordLat)) && Number.isFinite(Number(coordLon));
           Notify.info(i18n("wdMissingConstraints", { qid, props: missing.join(", ") }), {
             link: { href: wdUrl, label: t.viewInWikidata },
-            action: canAddP625 ? {
-              label: i18n("btnAddP625"),
-              onClick: async () => {
-                try {
-                  await WikidataEdit.addCoordinateStatement(qid, coordLat, coordLon, fullOsmType, osmId, null, {
-                    maxlag: WikidataEdit.MAXLAG_INTERACTIVE_SECONDS
-                  });
-                  window.dispatchEvent(new CustomEvent("osm-history-updated"));
-                  Notify.success(i18n("wdP625Added", { qid }));
-                } catch (p625Err) {
-                  Notify.error(i18n("wdP625Failed", { qid, error: p625Err.message }));
-                }
-              }
-            } : undefined
           });
         }
         refreshReverseViewAfterPush(item);
@@ -881,6 +891,27 @@ function selectReverseItem(item, marker = null, skipFly = false) {
       }
     });
   }
+}
+
+/** Lists the Wikidata items a live search finds for a place without one, so nobody creates a second item. */
+async function showItemsOfSameName(item) {
+  const { name_ar, name_en } = item.osm;
+  const t = TRANSLATIONS[currentLang];
+  let html;
+  try {
+    const found = (await Promise.all([
+      WikidataEdit.searchAdminEntities(name_ar, "ar"), WikidataEdit.searchAdminEntities(name_en, "en"),
+    ])).flat();
+    const unique = [...new Map(found.map((it) => [it.id, it])).values()];
+    html = unique.length ? `${t.itemsOfSameName}<ul class="reverse-reasons-list">${unique.map((it) =>
+      `<li><a href="https://www.wikidata.org/wiki/${escapeHtml(it.id)}" target="_blank" rel="noopener" class="qid-link"><bdi>${escapeHtml(it.label)}</bdi> ↗</a> <bdi>${escapeHtml(it.description)}</bdi></li>`).join("")}</ul>`
+      : t.noItemOfSameName;
+  } catch (err) {
+    console.warn("Wikidata search failed:", err);
+    html = t.searchWikidataFailed;
+  }
+  const slot = document.getElementById("existing-items");
+  if (slot && selectedItem === item) slot.innerHTML = html;
 }
 
 /**
@@ -1336,7 +1367,8 @@ function selectItem(item, marker = null, skipFly = false) {
   const p31Entry = p31 ? WikidataLabels.get(p31) : null;
 
   // Generate suggested tags
-  const tags = TagGenerator.generateTags(item);
+  // A place that exists in OSM only gets the link: names and other values from Wikidata need a source check first
+  const tags = effectiveStatus === 0 ? TagGenerator.generateTags(item) : { wikidata: qid };
   const tagsLines = TagGenerator.formatAsLines(tags);
   const osmXml = TagGenerator.formatAsOsmXml(item, tags);
 
@@ -1369,7 +1401,11 @@ function selectItem(item, marker = null, skipFly = false) {
     }
     const evidence = loadedDataset?.match_evidence?.[qid];
     const signals = [];
-    if (evidence) {
+    if (evidence?.via) {
+      const near = (currentLang === "ar" && evidence.near_ar) || evidence.near_en || evidence.near_ar;
+      signals.push(i18n({ wikipedia: "viaWikipedia", website: "viaWebsite", osm_id: "viaOsmId", region: "viaRegion" }[evidence.via], { near }));
+      if (evidence.no_coords) signals.push(i18n("noCoordsNote"));
+    } else if (evidence) {
       if (evidence.ar) signals.push(i18n("simAr", { n: evidence.ar }));
       if (evidence.en) signals.push(i18n("simEn", { n: evidence.en }));
       if (evidence.clean > evidence.ar) signals.push(i18n("simClean", { n: evidence.clean }));
@@ -1630,8 +1666,6 @@ function selectItem(item, marker = null, skipFly = false) {
             qid,
             osmType: parsed?.type || "node",
             osmId: parsed?.id || "",
-            lat,
-            lon,
             missingConstraints: vData.wikidata?.missing_constraints || [],
             unreferencedClaims: vData.wikidata?.unreferenced_osm_claims || []
           });
@@ -2599,13 +2633,13 @@ async function ensureWikidataLogin() {
 }
 
 /**
- * Renders an inline Wikidata Enrichment card inside `#wd-enrich-slot` for
- * backfilling OSM references (P248/P854/P813), P625 coordinates, and P131
- * (located in the administrative territorial entity) via a guided search picker.
+ * Renders an inline Wikidata Enrichment card inside `#wd-enrich-slot`: buttons for OSM references
+ * (P248/P854/P813) and a guided search picker for P131 (located in the administrative territorial entity).
+ * Missing coordinates only get a note: OSM's (ODbL) may not be copied to Wikidata (CC0).
  */
 function renderWikidataEnrichCard(container, opts) {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
-  const { qid, osmType, osmId, lat, lon } = opts;
+  const { qid, osmType, osmId } = opts;
   const missing = [...(opts.missingConstraints || [])];
   const unref = [...(opts.unreferencedClaims || [])];
 
@@ -2618,7 +2652,7 @@ function renderWikidataEnrichCard(container, opts) {
     return;
   }
 
-  const needsP625 = missing.includes("P625") && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon));
+  const needsP625 = missing.includes("P625");
   const needsP131 = missing.includes("P131");
 
   const refButtonsHtml = unref.map((u, idx) => `
@@ -2632,10 +2666,7 @@ function renderWikidataEnrichCard(container, opts) {
 
   const p625Html = needsP625 ? `
     <div class="wd-enrich-row" id="wd-enrich-p625-row">
-      <span class="wd-enrich-label">${escapeHtml(t.wdMissingP625)} (<code>${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)}</code>)</span>
-      <button type="button" class="btn rv-btn btn-wd-claim" id="wd-btn-add-p625">
-        ${icon("plus")} ${escapeHtml(t.btnAddP625)}
-      </button>
+      <span class="wd-enrich-label">${escapeHtml(t.wdMissingP625)}. ${escapeHtml(t.wdP625Hint)}</span>
     </div>
   ` : "";
 
@@ -2680,28 +2711,6 @@ function renderWikidataEnrichCard(container, opts) {
       }
     });
   });
-
-  const p625Btn = container.querySelector("#wd-btn-add-p625");
-  if (p625Btn) {
-    p625Btn.addEventListener("click", async () => {
-      if (!(await ensureWikidataLogin())) return;
-      p625Btn.disabled = true;
-      p625Btn.textContent = i18n("wdAdding");
-      try {
-        await WikidataEdit.addCoordinateStatement(qid, lat, lon, osmType || "node", osmId || "", null, {
-          maxlag: WikidataEdit.MAXLAG_INTERACTIVE_SECONDS
-        });
-        window.dispatchEvent(new CustomEvent("osm-history-updated"));
-        Notify.success(i18n("wdP625Added", { qid }));
-        const row = container.querySelector("#wd-enrich-p625-row");
-        if (row) row.remove();
-      } catch (err) {
-        p625Btn.disabled = false;
-        p625Btn.innerHTML = `${icon("plus")} ${escapeHtml(t.btnAddP625)}`;
-        Notify.error(i18n("wdP625Failed", { qid, error: err.message }));
-      }
-    });
-  }
 
   const p131Input = container.querySelector("#wd-p131-query");
   const p131SearchBtn = container.querySelector("#wd-p131-search-btn");

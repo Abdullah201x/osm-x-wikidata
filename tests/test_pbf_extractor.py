@@ -454,3 +454,29 @@ def test_interrupted_reparse_is_not_taken_for_a_current_cache(tmp_path, monkeypa
         extract_pbf_to_cache(str(pbf), force_reparse=True)
     extract_pbf_to_cache(str(pbf))
     assert len(scans) == 3
+
+
+def test_a_cache_without_the_link_columns_is_scanned_again(tmp_path, monkeypatch):
+    import pipeline.pbf_extractor as pe
+    monkeypatch.setattr(pe, "OSM_CACHE_DB", str(tmp_path / "osm.db"))
+    conn = sqlite3.connect(tmp_path / "osm.db")
+    conn.execute("CREATE TABLE osm_candidates (osm_type TEXT, osm_id INTEGER)")
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT INTO meta VALUES ('pbf_mtime', '1')")
+    conn.commit()
+    conn.close()
+    init_osm_db()
+    conn = sqlite3.connect(tmp_path / "osm.db")
+    assert {"wikipedia", "website"} <= {r[1] for r in conn.execute("PRAGMA table_info(osm_candidates)")}
+    assert conn.execute("SELECT COUNT(*) FROM meta").fetchone() == (0,)
+    conn.close()
+
+
+@pytest.mark.parametrize("tags, expected", [
+    ({"wikipedia": "en:A", "wikipedia:ar": "ب", "website": "a.sa", "contact:website": "b.sa"}, ("en:A", "a.sa")),
+    ({"wikipedia:en": "A", "wikipedia:ar": "ب", "contact:website": "b.sa"}, ("ar:ب", "b.sa")),
+    ({}, ("", "")),
+])
+def test_link_tags(tags, expected):
+    from pipeline.pbf_extractor import link_tags
+    assert link_tags(tags) == expected

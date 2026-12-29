@@ -95,7 +95,7 @@ describe('addOsmBacklink request shape', () => {
     expect(snaks.P813[0].datavalue.value.precision).toBe(11);
   });
 
-  it('passes through missingConstraints and osmCoords from preview', async () => {
+  it('passes through missingConstraints from preview, and never OSM coordinates (ODbL)', async () => {
     routeFetch([
       ['/api/v1/edits/preview', () => jsonResponse({
         ...PREVIEW,
@@ -107,7 +107,8 @@ describe('addOsmBacklink request shape', () => {
     ]);
     const res = await WikidataEdit.addOsmBacklink('Q1', 'node', 99);
     expect(res.missingConstraints).toEqual(['P625', 'P131']);
-    expect(res.osmCoords).toEqual({ lat: 24.7136, lon: 46.6753 });
+    expect(JSON.stringify(res)).not.toContain('24.7136');
+    expect(WikidataEdit.addCoordinateStatement).toBeUndefined();
   });
 
   it('posts the dry-run to the backend with the property and numeric id', async () => {
@@ -313,34 +314,6 @@ describe('maxlag and rate-limit handling', () => {
   });
 });
 
-describe('addCoordinateStatement (P625)', () => {
-  it('writes a P625 globecoordinate claim and attaches an OSM reference', async () => {
-    const calls = routeFetch([['meta=tokens', csrf], ['action=wbgetentities', liveItem()], ['crossorigin=1', created]]);
-    const res = await WikidataEdit.addCoordinateStatement('Q1', 24.7136, 46.6753, 'node', 99);
-    expect(res.success).toBe(true);
-    expect(res.referenced).toBe(true);
-    const [claimCall, refCall] = writeCalls(calls);
-    const claimBody = new URLSearchParams(claimCall.init.body);
-    expect(claimBody.get('property')).toBe('P625');
-    expect(claimBody.get('baserevid')).toBe('777');
-    expect(JSON.parse(claimBody.get('value'))).toEqual({
-      latitude: 24.7136,
-      longitude: 46.6753,
-      precision: 0.0001,
-      globe: 'http://www.wikidata.org/entity/Q2',
-    });
-    const refBody = new URLSearchParams(refCall.init.body);
-    expect(refBody.get('action')).toBe('wbsetreference');
-  });
-
-  it('rejects out-of-range coordinates before making any request', async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(WikidataEdit.addCoordinateStatement('Q1', 99, 46, 'node', 1)).rejects.toThrow(/Invalid coordinates/);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-});
-
 describe('attachReferenceToStatement, addAdminEntityStatement, and searchAdminEntities', () => {
   it('backfills an OSM reference onto an existing unreferenced statement', async () => {
     const calls = routeFetch([['meta=tokens', csrf], ['crossorigin=1', created]]);
@@ -355,11 +328,12 @@ describe('attachReferenceToStatement, addAdminEntityStatement, and searchAdminEn
     expect(snaks.P854[0].datavalue.value).toBe('https://www.openstreetmap.org/node/1313924745');
   });
 
-  it('adds a P131 administrative entity statement and attaches an OSM reference', async () => {
+  it('adds a P131 administrative entity statement without citing OSM', async () => {
     const calls = routeFetch([['meta=tokens', csrf], ['action=wbgetentities', liveItem()], ['crossorigin=1', created]]);
-    const res = await WikidataEdit.addAdminEntityStatement('Q1', 'Q3692', 'node', 99);
-    expect(res).toMatchObject({ success: true, referenced: true, p131Qid: 'Q3692' });
-    const [claimCall, refCall] = writeCalls(calls);
+    const res = await WikidataEdit.addAdminEntityStatement('Q1', 'Q3692', 'node', 9);
+    expect(res).toMatchObject({ success: true, p131Qid: 'Q3692' });
+    const [claimCall, ...rest] = writeCalls(calls);
+    expect(rest).toEqual([]);
     const claimBody = new URLSearchParams(claimCall.init.body);
     expect(claimBody.get('property')).toBe('P131');
     expect(JSON.parse(claimBody.get('value'))).toEqual({
@@ -367,7 +341,6 @@ describe('attachReferenceToStatement, addAdminEntityStatement, and searchAdminEn
       'numeric-id': 3692,
       id: 'Q3692',
     });
-    expect(new URLSearchParams(refCall.init.body).get('action')).toBe('wbsetreference');
   });
 
   it('rejects invalid P131 QIDs before making any request', async () => {
@@ -476,7 +449,6 @@ describe('writes with an unknown outcome are never repeated', () => {
   });
 
   const adders = [
-    ['P625', () => WikidataEdit.addCoordinateStatement('Q1', 24, 46, 'node', 9)],
     ['P131', () => WikidataEdit.addAdminEntityStatement('Q1', 'Q3692', 'node', 9)],
   ];
 

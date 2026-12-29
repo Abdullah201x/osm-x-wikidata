@@ -24,6 +24,7 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
   * Shows Wikidata entities that already exist in OSM (link candidates and linked items) to everyone.
   * **Import gate:** Wikidata entities that are *missing* in OSM (new-node creation, JOSM presets, MapRoulette export) are shown only to OSM users the maintainer has approved. Anonymous visitors load the much smaller `data/<cc>_linkable.json`; approved importers (OSM uid in `OSMWD_IMPORT_ALLOWLIST`, verified server-side through `/api/v1/me`) load the full `data/<cc>.json`.
   * **Machine Learning Conflation**: Employs a trained `HistGradientBoostingClassifier` (held-out ROC-AUC about 0.96) evaluated on strictly local spatial neighborhoods (10 m–400 m) to predict match probabilities with AI confidence percentages.
+  * **Exact evidence first**: A shared Wikipedia article, a shared website or the OSM id stated on the item gives a candidate without the model. Items without coordinates are matched this way too, or by a settlement name that is unique in their region.
   * **Physicality & Ground Truth Guard**: Automatically filters out 6,200+ non-physical entities (events, disasters, pandemics, timelines, administrative lists) ensuring strict adherence to OSM's Ground Truth rule.
   * **Arabic Linguistic Normalization**: Advanced NLP normalization handles spelling variants (`الـ` prefix, hamza variants `أ/إ/آ`, taa marbuta `ة/ه`, and mosque synonyms `جامع/مسجد`).
   * **1-Click Tag Presets**: Pre-fills tags for hundreds of entity types across all GCC states.
@@ -37,6 +38,10 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
     * Retail chains / corporate brands &rarr; suggests `brand:wikidata` (shops, banks, hotels) or `operator:wikidata` (industrial sites, car parks). Offices, districts and plain buildings go to manual review.
     * Taxa (`Q16521`) &rarr; suggests `species:wikidata`.
   * **Multi-Tag Conflict Engine (5 Buckets)**: Classifies multi-tagged QIDs into benign relations (e.g. Haramain Railway), linear segmented ways (Wadi Hanifah, Sheikh Zayed Rd), admin relations, duplicate POIs, and parent-admin copy-paste pollution (e.g. Jazan governorate tags pasted onto 60+ child villages).
+  * **Names missing in OSM** (optional queue): Shows the linked item's `name:ar` or `name:en` as a hint to check on a sign or in another allowed source. No button copies it.
+  * **Places without a Wikidata item** (optional queue): Cities, towns, villages, museums, universities, castles and forts. The app searches Wikidata live and opens a blank item.
+  * **Licences**: Nothing is copied from OSM (ODbL) to Wikidata (CC0) except the element's id. See [the import guidelines](docs/OSM_IMPORT_GUIDELINES.md#step-1-licensing--provenance-verification).
+  * **Mappers' reports**: A suggestion that two mappers marked as wrong is left out of the next data update (`OSMWD_FEEDBACK_URL` sets the source).
 
 ### 2. 🔐 Dual OAuth 2.0 PKCE & In-App Writing
 
@@ -117,10 +122,13 @@ The workbench operates seamlessly in two specialized modes via a top navigation 
 │   ├── arabic_normalizer.py  # Arabic NLP normalizer & string similarity
 │   ├── config.py             # GCC metadata, bounding boxes & P31 ontology
 │   ├── country_boundaries.py # GCC admin_level=2 boundary extractor
+│   ├── link_evidence.py      # Links by OSM id, Wikipedia article, website or name in the region
 │   ├── matcher.py            # Spatial join & candidate POI matcher
 │   ├── ml_matcher.py         # ML conflation model prediction
+│   ├── osm_gaps.py           # Names missing in OSM & places without an item
 │   ├── pbf_extractor.py      # PBF scanner with SQLite caching (Rust binary if built, else pyosmium)
 │   ├── physicality_filter.py # Filter for non-physical Wikidata items
+│   ├── rejections.py         # Suggestions that mappers marked as wrong
 │   ├── reverse_matcher.py    # Reverse QA classification & confidence engine
 │   └── wikidata_fetcher.py   # SPARQL client with backoff & SQLite caching
 ├── tests/                    # Automated test suites

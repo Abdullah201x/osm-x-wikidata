@@ -13,12 +13,16 @@ const SuggestionFeedback = {
     missing_backlink: ["not_same_place", "other"],
     broken_osm_tag: ["link_is_right", "wrong_fix", "other"],
     conflict: ["link_is_right", "wrong_fix", "other"],
+    missing_tags: ["wrong_fix", "other"],
+    no_item: ["has_item", "not_notable", "other"],
   },
 
   LABELS: {
     link_is_right: "wrongLinkIsRight",
     wrong_fix: "wrongFix",
     not_same_place: "wrongNotSamePlace",
+    has_item: "wrongHasItem",
+    not_notable: "wrongNotNotable",
     other: "wrongOther",
   },
 

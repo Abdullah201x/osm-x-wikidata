@@ -47,15 +47,16 @@ function icon(name) {
  * The road only repeats the status badge, so it is hidden from screen readers.
  */
 function linkPairHtml(qid, osmRef, state) {
+  const empty = (text) => `<span class="sign-shield sign-shield--empty" dir="ltr">${text}</span>`;
   const ref = osmRef ? OsmAuth.parseOsmRef(osmRef) : null;
   const shield = (href, text) =>
     `<a class="sign-shield" href="${href}" target="_blank" rel="noopener" dir="ltr">${escapeHtml(text)}</a>`;
   return `
     <div class="link-pair link-pair--${state}">
-      ${shield(`https://www.wikidata.org/wiki/${escapeHtml(qid)}`, qid)}
+      ${qid ? shield(`https://www.wikidata.org/wiki/${escapeHtml(qid)}`, qid) : empty("Wikidata")}
       <span class="link-pair-road" aria-hidden="true"></span>
       ${ref ? shield(`https://www.openstreetmap.org/${ref.type}/${ref.id}`, `${ref.type}/${ref.id}`)
-            : `<span class="sign-shield sign-shield--empty" dir="ltr">OSM</span>`}
+            : empty("OSM")}
     </div>`;
 }
 

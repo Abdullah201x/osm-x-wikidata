@@ -347,7 +347,7 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False, allow
         wiki_ar = b.get("wiki_ar", {}).get("value", "")
         wiki_en = b.get("wiki_en", {}).get("value", "")
         image_url = https_wikimedia(b.get("image", {}).get("value", ""))
-        osm_id = b.get("osmId", {}).get("value", "")
+        osm_id = "n" + b["osmId"]["value"] if "osmId" in b else ""  # P11693 is the node id
 
         # NSI Attributes: website, dissolution date, social channels
         website = b.get("website", {}).get("value", "")
@@ -419,3 +419,86 @@ def fetch_country_wikidata(country_code: str, force_refresh: bool = False, allow
     print(f"  [Wikidata] Cached {len(seen_qids)} unique items for {country_code} in local SQLite.")
     # WDQS returns rows in no fixed order; sorting keeps the published files stable from day to day.
     return sorted(seen_qids.values(), key=_qid_order)
+
+
+NO_COORDS_TABLE = "wikidata_no_coords"
+
+
+def fetch_items_without_coords(country_code: str, force_refresh: bool = False) -> List[Dict[str, Any]]:
+    """
+    Items of the country that lack coordinates (P625), of a class in P31_ONTOLOGY.
+
+    Same fields as fetch_country_wikidata(), with lat/lon None, plus near_lat, near_lon and near (label)
+    of the region the item lies in (P131). An extra: a failed query falls back to the cache, then to [].
+    """
+    country_code = country_code.upper()
+    conn = sqlite3.connect(CACHE_DB)
+    try:
+        conn.execute(f"CREATE TABLE IF NOT EXISTS {NO_COORDS_TABLE} (country_code TEXT PRIMARY KEY, items TEXT NOT NULL)")
+        row = conn.execute(f"SELECT items FROM {NO_COORDS_TABLE} WHERE country_code = ?", (country_code,)).fetchone()
+        cached = json.loads(row[0]) if row else []
+        if row and not force_refresh:
+            return cached
+
+        classes = " ".join(f"wd:{q}" for q in sorted(P31_ONTOLOGY))
+        bindings = fetch_sparql(f"""
+        SELECT ?item ?p31 ?name_ar ?name_en ?wikipedia_ar ?wikipedia_en ?website ?image ?near ?near_ar ?near_en ?near_coords ?node ?way ?relation WHERE {{
+          VALUES ?p31 {{ {classes} }}
+          ?item wdt:P17 wd:{GCC_COUNTRIES[country_code]["qid"]} ; wdt:P31 ?p31 .
+          MINUS {{ ?item wdt:P625 ?coords . }}
+          MINUS {{ ?item wdt:P576 ?dissolved . }}
+          OPTIONAL {{ ?item rdfs:label ?name_ar . FILTER(LANG(?name_ar) = "ar") }}
+          OPTIONAL {{ ?item rdfs:label ?name_en . FILTER(LANG(?name_en) = "en") }}
+          OPTIONAL {{ ?wikipedia_ar schema:about ?item ; schema:isPartOf <https://ar.wikipedia.org/> . }}
+          OPTIONAL {{ ?wikipedia_en schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> . }}
+          OPTIONAL {{ ?item wdt:P856 ?website . }}
+          OPTIONAL {{ ?item wdt:P18 ?image . }}
+          OPTIONAL {{ ?item wdt:P11693 ?node . }}
+          OPTIONAL {{ ?item wdt:P10689 ?way . }}
+          OPTIONAL {{ ?item wdt:P402 ?relation . }}
+          OPTIONAL {{
+            ?item wdt:P131 ?near . ?near wdt:P625 ?near_coords .
+            OPTIONAL {{ ?near rdfs:label ?near_ar . FILTER(LANG(?near_ar) = "ar") }}
+            OPTIONAL {{ ?near rdfs:label ?near_en . FILTER(LANG(?near_en) = "en") }}
+          }}
+        }}
+        """)
+        if bindings is None:
+            print(f"  [Wikidata] Query for items without coordinates failed; keeping {len(cached)} cached for {country_code}.")
+            return cached
+        items = _parse_items_without_coords(country_code, bindings)
+        with conn:
+            conn.execute(f"INSERT OR REPLACE INTO {NO_COORDS_TABLE} VALUES (?, ?)",
+                         (country_code, json.dumps(items, ensure_ascii=False)))
+        print(f"  [Wikidata] {len(items)} items without coordinates for {country_code}.")
+        return items
+    finally:
+        conn.close()
+
+
+def _parse_items_without_coords(country_code: str, bindings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    rows: Dict[str, List[Dict[str, str]]] = {}
+    for b in sorted(bindings, key=lambda b: json.dumps(b, sort_keys=True)):
+        row = {k: v["value"] for k, v in b.items()}
+        rows.setdefault(row["item"].rsplit("/", 1)[-1], []).append(row)
+    items = []
+    for qid, group in rows.items():
+        def first(key):
+            return next((r[key] for r in group if r.get(key)), "")
+        name_ar, name_en = first("name_ar"), first("name_en")
+        cat, p31, p31_label = classify_item(name_ar, name_en, pick_p31({r["p31"].rsplit("/", 1)[-1] for r in group}), "")
+        # Several regions (a village in a wilayat and a governorate) do not say which one is close
+        regions = {r["near"]: r for r in group if r.get("near") and parse_point_coords(r.get("near_coords", ""))}
+        region = next(iter(regions.values())) if len(regions) == 1 else {}
+        osm_id = next((k[0] + first(k) for k in ("node", "way", "relation") if first(k)), "")
+        near = parse_point_coords(region.get("near_coords", "")) or (None, None)
+        items.append({
+            "qid": qid, "country": country_code, "lat": None, "lon": None,
+            "cat": cat, "p31": p31, "p31_label": p31_label, "name_ar": name_ar, "name_en": name_en,
+            "desc_ar": "", "desc_en": "", "wikipedia_ar": first("wikipedia_ar"), "wikipedia_en": first("wikipedia_en"),
+            "image": https_wikimedia(first("image")), "osm_id": osm_id, "website": first("website"), "dissolved": "",
+            "twitter": "", "instagram": "", "facebook": "",
+            "near_lat": near[0], "near_lon": near[1],
+            "near_ar": region.get("near_ar", ""), "near_en": region.get("near_en", ""),
+        })
+    return sorted(items, key=_qid_order)

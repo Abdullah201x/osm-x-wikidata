@@ -361,7 +361,6 @@ const WikidataEdit = {
     let baserevid = options.baserevid;
     let warnings = [];
     let missingConstraints = [];
-    let osmCoords = null;
     const alreadyLinked = (preview) => {
       this.markReverseResolved(`${type}${idStr}:${cleanQid}:missing_backlink`, {
         qid: cleanQid,
@@ -377,7 +376,6 @@ const WikidataEdit = {
         method: "already_linked",
         warnings,
         missingConstraints,
-        osmCoords,
         unreferencedStatementId: preview.unreferenced_statement_id || null
       };
     };
@@ -397,7 +395,6 @@ const WikidataEdit = {
       const preview = await this.previewEdit(cleanQid, type, idStr, property);
       warnings = preview.warnings || [];
       missingConstraints = preview.missing_constraints || [];
-      osmCoords = preview.osm_coords || null;
 
       if (!preview.valid) {
         const err = new Error(warnings.join(" ") || `Edit rejected by pre-flight check (${preview.status}).`);
@@ -482,8 +479,7 @@ const WikidataEdit = {
         data: json,
         warnings,
         referenced,
-        missingConstraints,
-        osmCoords
+        missingConstraints
       };
     } catch (err) {
       // The server asked us to slow down; a second write path would ignore that.
@@ -548,8 +544,7 @@ const WikidataEdit = {
           data: restJson,
           warnings,
           referenced: true,
-          missingConstraints,
-          osmCoords
+          missingConstraints
         };
       } else {
         if (restRes.status >= 500) throw this._unconfirmedWrite(`HTTP ${restRes.status}`);
@@ -561,92 +556,6 @@ const WikidataEdit = {
       if (restErr.unconfirmed) return resolveUnconfirmed(restErr);
       throw lastError || restErr;
     }
-  },
-
-  /**
-   * Adds a P625 (coordinate location) statement sourced from OpenStreetMap.
-   * Intended for human-in-the-loop enrichment when an item is missing P625.
-   */
-  async addCoordinateStatement(qid, lat, lon, osmType, osmId, batchId = null, options = {}) {
-    const token = await WikidataAuth.ensureAccessToken();
-    if (!token) {
-      throw new Error("Not authenticated with Wikidata. Please sign in via the top bar.");
-    }
-
-    const cleanQid = qid.toUpperCase().trim();
-    const type = osmType.toLowerCase().trim();
-    const idStr = String(osmId).trim();
-    const numLat = Number(lat);
-    const numLon = Number(lon);
-    if (!Number.isFinite(numLat) || !Number.isFinite(numLon) || numLat < -90 || numLat > 90 || numLon < -180 || numLon > 180) {
-      throw new Error("Invalid coordinates for P625 statement.");
-    }
-
-    const activeBatch = batchId || this.getBatchId();
-    const summary = `Add coordinate location (P625) from OpenStreetMap ${type} ${idStr} via OSMxWikidata GCC Linker ([[:toolforge:editgroups/b/CB/${activeBatch}|details]])`;
-    const endpoints = WikidataAuth.getEndpoints();
-    const effectiveMaxlag = options.maxlag ?? this.MAXLAG_INTERACTIVE_SECONDS;
-
-    const coordValue = {
-      latitude: Number(numLat.toFixed(6)),
-      longitude: Number(numLon.toFixed(6)),
-      precision: 0.0001,
-      globe: "http://www.wikidata.org/entity/Q2"
-    };
-
-    const csrfToken = await this.getCsrfToken(token);
-    const baserevid = await this._requireNoStatement(cleanQid, "P625", token, endpoints);
-    const fields = {
-      action: "wbcreateclaim",
-      format: "json",
-      entity: cleanQid,
-      baserevid: String(baserevid),
-      property: "P625",
-      snaktype: "value",
-      value: JSON.stringify(coordValue),
-      summary: summary,
-      maxlag: String(effectiveMaxlag),
-      token: csrfToken
-    };
-
-    const json = await this._actionApiRequest(`${endpoints.wikidataApi}?crossorigin=1`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${token}`,
-        "Api-User-Agent": "OSMxWikidataLinker/2.0 (https://wikidata.saudiosm.org)",
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: new URLSearchParams(fields).toString()
-    });
-
-    if (json?.error) throw this._apiError(json.error);
-    if (!json?.claim) throw this._unconfirmedWrite("no statement in the response");
-
-    const referenced = await this._attachOsmReference(
-      json.claim?.id,
-      type,
-      idStr,
-      token,
-      csrfToken,
-      endpoints,
-      summary,
-      effectiveMaxlag,
-      json.pageinfo?.lastrevid || 0
-    );
-
-    this.logHistory({
-      id: json.claim?.id || `${cleanQid}$P625`,
-      qid: cleanQid,
-      property: "P625",
-      osmType: type,
-      osmId: idStr,
-      batchId: activeBatch,
-      timestamp: Date.now(),
-      user: WikidataAuth.getUser()?.username || "You",
-      url: `https://www.wikidata.org/wiki/${cleanQid}`
-    });
-
-    return { success: true, method: "wbcreateclaim", data: json, referenced };
   },
 
   /**
@@ -702,7 +611,8 @@ const WikidataEdit = {
 
   /**
    * Adds a P131 (located in the administrative territorial entity) statement
-   * after human confirmation from the guided P131 picker.
+   * after human confirmation from the guided P131 picker. The mapper picks the region,
+   * so the statement does not cite OpenStreetMap; the element is only for the local history.
    */
   async addAdminEntityStatement(qid, p131Qid, osmType, osmId, batchId = null, options = {}) {
     const token = await WikidataAuth.ensureAccessToken();
@@ -716,8 +626,6 @@ const WikidataEdit = {
       throw new Error("Invalid administrative territorial entity QID.");
     }
 
-    const type = osmType.toLowerCase().trim();
-    const idStr = String(osmId).trim();
     const numericId = parseInt(cleanP131.slice(1), 10);
     const activeBatch = batchId || this.getBatchId();
     const summary = `Add administrative territorial entity (P131=${cleanP131}) via OSMxWikidata GCC Linker ([[:toolforge:editgroups/b/CB/${activeBatch}|details]])`;
@@ -752,31 +660,19 @@ const WikidataEdit = {
     if (json?.error) throw this._apiError(json.error);
     if (!json?.claim) throw this._unconfirmedWrite("no statement in the response");
 
-    const referenced = await this._attachOsmReference(
-      json.claim?.id,
-      type,
-      idStr,
-      token,
-      csrfToken,
-      endpoints,
-      summary,
-      effectiveMaxlag,
-      json.pageinfo?.lastrevid || 0
-    );
-
     this.logHistory({
       id: json.claim?.id || `${cleanQid}$P131`,
       qid: cleanQid,
       property: "P131",
-      osmType: type,
-      osmId: idStr,
+      osmType: osmType.toLowerCase().trim(),
+      osmId: String(osmId).trim(),
       batchId: activeBatch,
       timestamp: Date.now(),
       user: WikidataAuth.getUser()?.username || "You",
       url: `https://www.wikidata.org/wiki/${cleanQid}`
     });
 
-    return { success: true, method: "wbcreateclaim", data: json, referenced, p131Qid: cleanP131 };
+    return { success: true, method: "wbcreateclaim", data: json, p131Qid: cleanP131 };
   },
 
   /**

@@ -41,6 +41,8 @@ const { app } = loadScript('app.js', ['app'], `
     },
     forward(items, status = 'all') { loadedDataset = { items }; activeStatusFilter = status; applyFilters(); },
     reverse(items) { currentMode = 'reverse'; loadedReverseDataset = { counts: {}, items }; applyReverseFilters(); },
+    kind(k) { activeReverseKind = k; applyReverseFilters(); },
+    setEvidence(match_evidence) { loadedDataset.match_evidence = match_evidence; },
     search(q) { searchQuery = q; applyReverseFilters(); return filteredReverseItems.length; },
     pick(i) { currentMode === 'reverse' ? selectReverseItem(filteredReverseItems[i]) : selectItem(filteredItems[i]); },
     get selected() { return selectedItem; },
@@ -90,6 +92,16 @@ describe('a late answer never touches the item opened meanwhile', () => {
     answer.resolve(jsonResponse({ wikidata: { missing_constraints: ['P625'] } }));
     await settle();
     expect($('#wd-enrich-slot').innerHTML).toBe('');
+  });
+
+  it.each([['forward', '#btn-wd-enrich-check'], ['reverse', '#btn-live-verify']])('missing coordinates get a note and no button (%s)', async (mode, button) => {
+    app[mode](mode === 'forward' ? [place(1, 2)] : [issue(1)]);
+    globalThis.fetch = vi.fn(async () => jsonResponse({ wikidata: { missing_constraints: ['P625'] } }));
+    app.pick(0);
+    $(button).click();
+    await vi.waitFor(() => expect($('#wd-enrich-p625-row')).toBeTruthy());
+    expect($('#wd-enrich-p625-row').textContent).toContain('not from OSM');
+    expect($('#wd-enrich-slot button')).toBeNull();
   });
 
   it('back-link push', async () => {
@@ -407,4 +419,75 @@ describe('marking a suggestion as wrong', () => {
     expect(reasons()).toEqual([]);
     expect(SuggestionFeedback.suggestionOf(issue(1, { kind: 'review_gap' }))).toBeNull();
   });
+});
+
+describe('the optional queues', () => {
+  const gap = issue(1, { kind: 'missing_tags', suggested_fix: { target: 'osm', action: 'check_names', tags: { 'name:ar': 'جازان' } } });
+  const fresh = issue(2, {
+    kind: 'no_item', qid: '', wikidata: null,
+    osm: { name: 'الزلاق', name_ar: 'الزلاق', name_en: 'Zallaq', lat: 26, lon: 50 },
+    suggested_fix: { target: 'wikidata', action: 'create_item' },
+  });
+
+  it('show only when chosen', () => {
+    app.reverse([gap, fresh, issue(3)]);
+    expect(app.shown.map((i) => i.osm_id)).toEqual([3]);
+    app.kind('no_item');
+    expect(app.shown).toEqual([fresh]);
+  });
+
+  it('missing names are a hint to check: no button copies them', () => {
+    app.reverse([gap]);
+    app.kind('missing_tags');
+    app.pick(0);
+    const card = $('.reverse-action-card');
+    expect(card.textContent).toContain('name:ar=جازان');
+    expect(card.textContent).toContain('Do not copy them');
+    expect($('#btn-osm-repair-tag')).toBeNull();
+    expect($('#btn-reverse-id')).toBeTruthy();
+  });
+
+  it('lists the items a live search finds before the mapper creates one', async () => {
+    const answers = [async () => [{ id: 'Q7', label: '<b>Zallaq', description: 'village' }], async () => { throw new Error('down'); }];
+    for (const [answer, text] of [[answers[0], '<b>Zallaq'], [async () => [], 'found no item'], [answers[1], 'Could not search']]) {
+      WikidataEdit.searchAdminEntities = answer;
+      app.reverse([fresh]);
+      app.kind('no_item');
+      app.pick(0);
+      await vi.waitFor(() => expect($('#existing-items').textContent).toContain(text));
+    }
+    delete WikidataEdit.searchAdminEntities;
+  });
+
+  it('a place without an item opens a search and a blank item, with nothing from OSM in it', () => {
+    app.reverse([fresh]);
+    app.kind('no_item');
+    app.pick(0);
+    const links = [...document.querySelectorAll('#inspector-content a')].map((a) => a.href);
+    expect(links).toContain('https://www.wikidata.org/wiki/Special:NewItem');
+    expect(links.filter((h) => /quickstatements|\/wiki\/(null|undefined)?$/.test(h))).toEqual([]);
+    expect(document.querySelector('[data-wrong-reason="has_item"]')).toBeTruthy();
+  });
+});
+
+it('a candidate found without the model says why', () => {
+  app.forward([place(1, 1, { 9: 'الزلاق' })]);
+  app.setEvidence({ Q1: { via: 'region', no_coords: true, near_en: 'South' } });
+  app.pick(0);
+  const box = $('.candidate-box').textContent;
+  expect(box).toContain('The only place with this name near South');
+  expect(box).toContain('No coordinates in Wikidata');
+  expect($('.badge-ai-conf')).toBeNull();
+});
+
+it.each([[1, 'wikidata=Q1'], [2, 'wikidata=Q1']])('a place already in OSM is offered only the link (status %i)', (status, tags) => {
+  app.forward([place(1, status, { 5: 'الزلاق', 12: 'https://a.example' })]);
+  app.pick(0);
+  expect($('#tags-code').textContent).toBe(tags);
+});
+
+it('a place missing in OSM still gets the full tag proposal', () => {
+  app.forward([place(1, 0, { 8: '', 9: '' })]);
+  app.pick(0);
+  expect($('#tags-code').textContent).toContain('name=Place 1');
 });

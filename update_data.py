@@ -42,10 +42,11 @@ def stage(name):
 from pipeline.config import GCC_COUNTRIES, DATA_DIR, find_pbf
 from pipeline.country_boundaries import extract_and_cache_gcc_boundaries
 from pipeline.pbf_extractor import extract_pbf_to_cache
-from pipeline.wikidata_fetcher import fetch_country_wikidata
+from pipeline.wikidata_fetcher import fetch_country_wikidata, fetch_items_without_coords
 from pipeline.matcher import match_country_items
 from pipeline.reverse_matcher import run_reverse_analysis
 from pipeline.linkable import write_linkable
+from pipeline.rejections import fetch_rejections
 from pipeline.progress import append_progress
 from pipeline.jsonio import write_dataset
 
@@ -146,6 +147,8 @@ def main():
     if "countries" not in summary:
         summary["countries"] = {}
 
+    rejections = fetch_rejections()
+
     # Step 2 & 3: Process countries
     for idx, c_code in enumerate(target_countries, 1):
         c_info = GCC_COUNTRIES[c_code]
@@ -154,11 +157,12 @@ def main():
         # Fetch Wikidata items
         with stage("wikidata_sparql"):
             wd_items = fetch_country_wikidata(c_code, force_refresh=args.refresh_wikidata)
+            without_coords = fetch_items_without_coords(c_code, force_refresh=args.refresh_wikidata)
 
         # Match against OSM
         print(f"  [Matching] Running spatial join & Arabic fuzzy matching for {c_code}...")
         with stage("matching"):
-            matched_result = match_country_items(c_code, wd_items)
+            matched_result = match_country_items(c_code, wd_items, without_coords, rejections)
 
         # Save country JSON file atomically
         out_file = os.path.join(DATA_DIR, f"{c_code.lower()}.json")
@@ -177,7 +181,9 @@ def main():
         if not args.skip_reverse:
             print(f"  [Reverse QA] Running reverse tag audit & back-link analysis for {c_code}...")
             with stage("reverse_qa"):
-                reverse_res = run_reverse_analysis(c_code, force_refresh_wikidata=args.refresh_wikidata)
+                reverse_res = run_reverse_analysis(
+                    c_code, force_refresh_wikidata=args.refresh_wikidata, rejections=rejections,
+                    suggested_refs={it[8] for it in matched_result["items"] if it[4] == 1})
             reverse_counts = reverse_res["counts"]
 
         else:
@@ -213,6 +219,8 @@ def main():
             "broken_osm_tag": sum(rc.get("broken_osm_tag", 0) for rc in rev_counts_list),
             "conflict": sum(rc.get("conflict", 0) for rc in rev_counts_list),
             "review_gap": sum(rc.get("review_gap", 0) for rc in rev_counts_list),
+            "missing_tags": sum(rc.get("missing_tags", 0) for rc in rev_counts_list),
+            "no_item": sum(rc.get("no_item", 0) for rc in rev_counts_list),
         }
 
     summary["timings_s"] = {k: round(v, 1) for k, v in STAGE_TIMINGS.items()}

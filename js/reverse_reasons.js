@@ -27,6 +27,9 @@ const ReverseReasons = (() => {
     // Gaps
     [/^Wikidata lacks coordinate location \(P625\)$/, "لا توجد إحداثيات (P625) في ويكي بيانات"],
     [/^Wikidata lacks Arabic label \(name_ar\)$/, "لا توجد تسمية عربية في ويكي بيانات"],
+    // Optional queues
+    [/^The linked Wikidata item has names this element lacks$/, "في عنصر ويكي بيانات المرتبط أسماء ناقصة في هذا المعلم"],
+    [/^No similar Wikidata item within (\d+) km$/, "لا يوجد عنصر مشابه في ويكي بيانات ضمن $1 كم"],
     // Confidence
     [/^Exact name match \(including Arabic\/English or serial normalization\)$/, "تطابق تام في الاسم (بعد توحيد الكتابة العربية والإنجليزية والأرقام)"],
     [/^Strong name match \((\d+)% similarity\)$/, "تطابق قوي في الاسم (تشابه $1%)"],
