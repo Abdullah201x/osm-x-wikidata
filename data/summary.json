@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-12-30T10:58:41Z",
+  "updated_at": "2026-12-31T11:18:14Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
   "total_items": 96006,
-  "total_missing": 85371,
+  "total_missing": 85369,
   "total_candidates": 6101,
-  "total_linked": 4534,
+  "total_linked": 4536,
   "countries": {
     "KW": {
       "name_en": "Kuwait",
@@ -39,15 +39,15 @@
       "file": "qa.json",
       "counts": {
         "total": 2149,
-        "missing": 1698,
+        "missing": 1697,
         "candidates": 191,
-        "linked": 260,
+        "linked": 261,
         "filtered_non_physical": 954
       },
       "reverse_counts": {
-        "total_tagged": 312,
-        "missing_backlink": 169,
-        "missing_backlink_high": 54,
+        "total_tagged": 313,
+        "missing_backlink": 170,
+        "missing_backlink_high": 55,
         "missing_backlink_medium": 91,
         "missing_backlink_low": 24,
         "broken_osm_tag": 6,
@@ -82,7 +82,7 @@
         "review_gap": 140,
         "missing_tags": 261,
         "no_item": 93,
-        "brand_tags": 1483,
+        "brand_tags": 1482,
         "place_issue": 112,
         "unverified": 0
       }
@@ -120,9 +120,9 @@
       "file": "sa.json",
       "counts": {
         "total": 84775,
-        "missing": 79026,
+        "missing": 79025,
         "candidates": 4061,
-        "linked": 1688,
+        "linked": 1689,
         "filtered_non_physical": 4280
       },
       "reverse_counts": {
@@ -133,10 +133,10 @@
         "missing_backlink_low": 353,
         "broken_osm_tag": 53,
         "conflict": 677,
-        "review_gap": 605,
+        "review_gap": 604,
         "missing_tags": 246,
         "no_item": 252,
-        "brand_tags": 2601,
+        "brand_tags": 2602,
         "place_issue": 112,
         "unverified": 0
       }
@@ -171,25 +171,25 @@
   },
   "total_filtered_non_physical": 6341,
   "reverse_totals": {
-    "total_tagged": 7029,
-    "missing_backlink": 3637,
-    "missing_backlink_high": 1244,
+    "total_tagged": 7030,
+    "missing_backlink": 3638,
+    "missing_backlink_high": 1245,
     "missing_backlink_medium": 1707,
     "missing_backlink_low": 686,
     "broken_osm_tag": 125,
     "conflict": 989,
-    "review_gap": 1290,
+    "review_gap": 1289,
     "missing_tags": 700,
     "no_item": 826,
     "brand_tags": 5208,
     "place_issue": 269
   },
   "timings_s": {
-    "pbf_extract": 12.0,
-    "boundaries": 7.7,
-    "wikidata_sparql": 409.9,
-    "matching": 179.1,
+    "pbf_extract": 11.6,
+    "boundaries": 7.5,
+    "wikidata_sparql": 146.1,
+    "matching": 145.3,
     "export": 0.5,
-    "reverse_qa": 201.9
+    "reverse_qa": 128.1
   }
 }
