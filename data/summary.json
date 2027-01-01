@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-31T11:18:14Z",
+  "updated_at": "2027-01-01T11:37:01Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
   "total_items": 96006,
-  "total_missing": 85369,
-  "total_candidates": 6101,
+  "total_missing": 85368,
+  "total_candidates": 6102,
   "total_linked": 4536,
   "countries": {
     "KW": {
@@ -39,8 +39,8 @@
       "file": "qa.json",
       "counts": {
         "total": 2149,
-        "missing": 1697,
-        "candidates": 191,
+        "missing": 1696,
+        "candidates": 192,
         "linked": 261,
         "filtered_non_physical": 954
       },
@@ -55,7 +55,7 @@
         "review_gap": 46,
         "missing_tags": 48,
         "no_item": 5,
-        "brand_tags": 213,
+        "brand_tags": 214,
         "place_issue": 12,
         "unverified": 0
       }
@@ -72,17 +72,17 @@
         "filtered_non_physical": 201
       },
       "reverse_counts": {
-        "total_tagged": 1661,
+        "total_tagged": 1662,
         "missing_backlink": 1078,
         "missing_backlink_high": 593,
         "missing_backlink_medium": 388,
         "missing_backlink_low": 97,
-        "broken_osm_tag": 51,
+        "broken_osm_tag": 52,
         "conflict": 198,
         "review_gap": 140,
         "missing_tags": 261,
         "no_item": 93,
-        "brand_tags": 1482,
+        "brand_tags": 1484,
         "place_issue": 112,
         "unverified": 0
       }
@@ -109,7 +109,7 @@
         "review_gap": 421,
         "missing_tags": 72,
         "no_item": 464,
-        "brand_tags": 415,
+        "brand_tags": 414,
         "place_issue": 26,
         "unverified": 0
       }
@@ -126,17 +126,17 @@
         "filtered_non_physical": 4280
       },
       "reverse_counts": {
-        "total_tagged": 3607,
+        "total_tagged": 3606,
         "missing_backlink": 1368,
         "missing_backlink_high": 310,
         "missing_backlink_medium": 705,
         "missing_backlink_low": 353,
-        "broken_osm_tag": 53,
+        "broken_osm_tag": 52,
         "conflict": 677,
         "review_gap": 604,
         "missing_tags": 246,
         "no_item": 252,
-        "brand_tags": 2602,
+        "brand_tags": 2572,
         "place_issue": 112,
         "unverified": 0
       }
@@ -181,15 +181,15 @@
     "review_gap": 1289,
     "missing_tags": 700,
     "no_item": 826,
-    "brand_tags": 5208,
+    "brand_tags": 5180,
     "place_issue": 269
   },
   "timings_s": {
-    "pbf_extract": 11.6,
-    "boundaries": 7.5,
-    "wikidata_sparql": 146.1,
-    "matching": 145.3,
+    "pbf_extract": 13.1,
+    "boundaries": 7.9,
+    "wikidata_sparql": 205.4,
+    "matching": 165.7,
     "export": 0.5,
-    "reverse_qa": 128.1
+    "reverse_qa": 129.1
   }
 }
