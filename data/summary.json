@@ -1,9 +1,9 @@
 {
-  "updated_at": "2027-01-01T11:37:01Z",
+  "updated_at": "2027-01-02T10:41:09Z",
   "pbf_file": "gcc-states-latest.osm.pbf",
-  "total_items": 96006,
-  "total_missing": 85368,
-  "total_candidates": 6102,
+  "total_items": 96005,
+  "total_missing": 85366,
+  "total_candidates": 6103,
   "total_linked": 4536,
   "countries": {
     "KW": {
@@ -38,11 +38,11 @@
       "name_ar": "قطر",
       "file": "qa.json",
       "counts": {
-        "total": 2149,
-        "missing": 1696,
+        "total": 2148,
+        "missing": 1695,
         "candidates": 192,
         "linked": 261,
-        "filtered_non_physical": 954
+        "filtered_non_physical": 955
       },
       "reverse_counts": {
         "total_tagged": 313,
@@ -120,8 +120,8 @@
       "file": "sa.json",
       "counts": {
         "total": 84775,
-        "missing": 79025,
-        "candidates": 4061,
+        "missing": 79024,
+        "candidates": 4062,
         "linked": 1689,
         "filtered_non_physical": 4280
       },
@@ -169,7 +169,7 @@
       }
     }
   },
-  "total_filtered_non_physical": 6341,
+  "total_filtered_non_physical": 6342,
   "reverse_totals": {
     "total_tagged": 7030,
     "missing_backlink": 3638,
@@ -185,11 +185,11 @@
     "place_issue": 269
   },
   "timings_s": {
-    "pbf_extract": 13.1,
-    "boundaries": 7.9,
-    "wikidata_sparql": 205.4,
-    "matching": 165.7,
+    "pbf_extract": 12.6,
+    "boundaries": 7.7,
+    "wikidata_sparql": 141.0,
+    "matching": 145.9,
     "export": 0.5,
-    "reverse_qa": 129.1
+    "reverse_qa": 120.7
   }
 }
